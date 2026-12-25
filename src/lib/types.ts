@@ -1,6 +1,6 @@
 export type FitGoal = 'cut' | 'bulk' | 'maintain' | 'wellness';
 
-export type ScanMode = 'label' | 'pantry';
+export type ScanMode = 'label' | 'meal' | 'pantry';
 
 export type VerdictLevel = 'apto' | 'moderar' | 'evitar';
 
@@ -38,6 +38,7 @@ export interface LabelAnalysisResult {
   macros: MacroBreakdown;
   alerts: IngredientAlert[];
   positives: string[];
+  detectedItems?: string[];
   fitRecommendation: string;
 }
 

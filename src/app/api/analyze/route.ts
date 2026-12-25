@@ -13,6 +13,7 @@ interface AnalyzeRequestBody {
   scanMode?: ScanMode;
   sampleId?: string;
   imageDataUrl?: string;
+  userNote?: string;
   profile?: FitProfile;
 }
 
@@ -26,7 +27,12 @@ const DEFAULT_PROFILE: FitProfile = {
 export async function POST(req: NextRequest) {
   try {
     const body = (await req.json()) as AnalyzeRequestBody;
-    const scanMode: ScanMode = body.scanMode === 'pantry' ? 'pantry' : 'label';
+    const scanMode: ScanMode =
+      body.scanMode === 'pantry'
+        ? 'pantry'
+        : body.scanMode === 'meal'
+        ? 'meal'
+        : 'label';
     const profile = body.profile ?? DEFAULT_PROFILE;
 
     // 1. Sample preset evaluation (instant interactive demo)
@@ -39,9 +45,12 @@ export async function POST(req: NextRequest) {
         );
       }
 
-      if (preset.scanMode === 'label' && preset.evaluateLabel) {
+      if (
+        (preset.scanMode === 'label' || preset.scanMode === 'meal') &&
+        preset.evaluateLabel
+      ) {
         const res: AnalyzeResponse = {
-          scanMode: 'label',
+          scanMode: preset.scanMode,
           engine: 'demo',
           labelResult: preset.evaluateLabel(profile),
         };
@@ -70,12 +79,13 @@ export async function POST(req: NextRequest) {
       const parsed = await analyzeImageWithGemini(
         scanMode,
         body.imageDataUrl,
-        profile
+        profile,
+        body.userNote
       );
       const response: AnalyzeResponse =
-        scanMode === 'label'
+        scanMode === 'label' || scanMode === 'meal'
           ? {
-              scanMode: 'label',
+              scanMode,
               engine: 'gemini-vision',
               labelResult: parsed as LabelAnalysisResult,
             }
@@ -89,17 +99,24 @@ export async function POST(req: NextRequest) {
 
     // 3. Graceful Demo fallback when GEMINI_API_KEY is not configured yet
     const fallbackPreset =
-      scanMode === 'label' ? SAMPLE_PRESETS[0] : SAMPLE_PRESETS[2];
+      scanMode === 'pantry'
+        ? SAMPLE_PRESETS[2]
+        : scanMode === 'meal'
+        ? SAMPLE_PRESETS[3] ?? SAMPLE_PRESETS[0]
+        : SAMPLE_PRESETS[0];
     const response: AnalyzeResponse =
-      scanMode === 'label'
+      scanMode === 'label' || scanMode === 'meal'
         ? {
-            scanMode: 'label',
+            scanMode,
             engine: 'demo',
             labelResult: {
               ...fallbackPreset.evaluateLabel!(profile),
-              productName: 'Producto Escaneado (Modo Demo)',
+              productName:
+                scanMode === 'meal'
+                  ? 'Plato Escaneado (Modo Demo)'
+                  : 'Producto Escaneado (Modo Demo)',
               verdictSummary:
-                'Análisis simulado en Modo Demo. Agrega GEMINI_API_KEY en .env.local para leer el texto e ingredientes reales de tu foto.',
+                'Análisis simulado en Modo Demo. Agrega GEMINI_API_KEY en .env.local para analizar fotos reales.',
             },
           }
         : {

@@ -71,7 +71,14 @@ const RESTRICTION_OPTIONS = [
   'Vegano',
 ];
 
-const PORTION_MULTIPLIERS = [0.5, 1, 1.5, 2] as const;
+function parseServingAmount(servingSize: string): { amount: number; unit: string } | null {
+  const match = servingSize.match(/(\d+(?:[.,]\d+)?)\s*(g|gr|gramos|ml)\b/i);
+  if (!match) return null;
+  const amount = Number(match[1].replace(',', '.'));
+  if (!Number.isFinite(amount) || amount <= 0) return null;
+  const unit = match[2].toLowerCase().startsWith('ml') ? 'ml' : 'g';
+  return { amount, unit };
+}
 
 const DEFAULT_PROFILE: FitProfile = {
   goal: 'cut',
@@ -102,6 +109,9 @@ export default function NutriLensApp() {
     waterMl: 0,
   });
   const [multiplier, setMultiplier] = useState<number>(1);
+  const [portionInput, setPortionInput] = useState<string>('1');
+  const [gramsInput, setGramsInput] = useState<string>('');
+  const [userNote, setUserNote] = useState<string>('');
   const [addedToDay, setAddedToDay] = useState(false);
   const [history, setHistory] = useState<ScanHistoryItem[]>([]);
   const [compareMode, setCompareMode] = useState(false);
@@ -299,6 +309,8 @@ export default function NutriLensApp() {
     setPreviewUrl(preset.previewSvg);
     setIsSamplePreview(true);
     setMultiplier(1);
+    setPortionInput('1');
+    setGramsInput('');
     setAddedToDay(false);
     setLoading(true);
     setError(null);
@@ -329,6 +341,8 @@ export default function NutriLensApp() {
     setPreviewUrl(dataUrl);
     setIsSamplePreview(false);
     setMultiplier(1);
+    setPortionInput('1');
+    setGramsInput('');
     setAddedToDay(false);
     setLoading(true);
     setError(null);
@@ -341,6 +355,7 @@ export default function NutriLensApp() {
         body: JSON.stringify({
           scanMode: mode,
           imageDataUrl: dataUrl,
+          userNote: userNote.trim() || undefined,
           profile,
         }),
       });
@@ -446,8 +461,24 @@ export default function NutriLensApp() {
   const activeGoalLabel =
     GOALS.find((g) => g.id === profile.goal)?.label ?? 'Definición';
 
-  const labelData = result?.scanMode === 'label' ? result.labelResult : undefined;
+  const labelData =
+    result?.scanMode === 'label' || result?.scanMode === 'meal'
+      ? result.labelResult
+      : undefined;
   const pantryData = result?.scanMode === 'pantry' ? result.pantryResult : undefined;
+  const baseServing = labelData
+    ? parseServingAmount(labelData.macros.servingSize)
+    : null;
+
+  function applyPortionMultiplier(nextMult: number, labelOverride?: string) {
+    const clamped = Math.max(0.1, Math.min(20, Math.round(nextMult * 100) / 100));
+    setMultiplier(clamped);
+    setPortionInput(labelOverride ?? String(clamped));
+    if (baseServing) {
+      setGramsInput(String(Math.round(baseServing.amount * clamped)));
+    }
+    setAddedToDay(false);
+  }
 
   const scale = (val: number) => Math.round(val * multiplier * 10) / 10;
   const scaledCalories = labelData
@@ -558,30 +589,42 @@ export default function NutriLensApp() {
             </button>
 
             {/* Mode Switcher */}
-            <div className="nl-card-inner grid grid-cols-2 gap-1.5 rounded-2xl p-1">
+            <div className="nl-card-inner grid grid-cols-3 gap-1 rounded-2xl p-1">
               <button
                 type="button"
                 onClick={() => setScanMode('label')}
-                className={`flex items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-semibold transition ${
+                className={`flex items-center justify-center gap-1 rounded-xl px-1.5 py-2 text-[11px] font-semibold transition sm:gap-1.5 sm:text-xs ${
                   scanMode === 'label'
                     ? 'nl-cta-green font-bold'
                     : 'text-slate-300 hover:text-white'
                 }`}
               >
-                <ScanLine className="h-3.5 w-3.5" />
-                Etiqueta Súper
+                <ScanLine className="h-3.5 w-3.5 shrink-0" />
+                <span className="truncate">Etiqueta Súper</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setScanMode('meal')}
+                className={`flex items-center justify-center gap-1 rounded-xl px-1.5 py-2 text-[11px] font-semibold transition sm:gap-1.5 sm:text-xs ${
+                  scanMode === 'meal'
+                    ? 'nl-cta-green font-bold'
+                    : 'text-slate-300 hover:text-white'
+                }`}
+              >
+                <Utensils className="h-3.5 w-3.5 shrink-0" />
+                <span className="truncate">Plato / Comida</span>
               </button>
               <button
                 type="button"
                 onClick={() => setScanMode('pantry')}
-                className={`flex items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-semibold transition ${
+                className={`flex items-center justify-center gap-1 rounded-xl px-1.5 py-2 text-[11px] font-semibold transition sm:gap-1.5 sm:text-xs ${
                   scanMode === 'pantry'
                     ? 'nl-cta-green font-bold'
                     : 'text-slate-300 hover:text-white'
                 }`}
               >
-                <ChefHat className="h-3.5 w-3.5" />
-                Nevera / Recetas
+                <ChefHat className="h-3.5 w-3.5 shrink-0" />
+                <span className="truncate">Nevera / Recetas</span>
               </button>
             </div>
 
@@ -591,6 +634,8 @@ export default function NutriLensApp() {
                 <span className="text-[11px] font-medium text-slate-400">
                   {scanMode === 'label'
                     ? 'Apunta a la etiqueta o tabla nutricional'
+                    : scanMode === 'meal'
+                    ? 'Apunta a tu plato o comida servida'
                     : 'Apunta a los ingredientes de tu nevera'}
                 </span>
               </div>
@@ -666,6 +711,17 @@ export default function NutriLensApp() {
                   <ImageIcon className="h-3.5 w-3.5" />
                   <span>o selecciona una imagen</span>
                 </button>
+              </div>
+
+              {/* Optional context note for AI */}
+              <div className="mt-2.5">
+                <input
+                  type="text"
+                  value={userNote}
+                  onChange={(e) => setUserNote(e.target.value)}
+                  placeholder='Nota opcional (ej. "son 3 huevos", "sin aceite", "solo la mitad")'
+                  className="nl-card-inner w-full rounded-xl px-3 py-2 text-xs text-white placeholder-slate-500 outline-none focus:border-green-500"
+                />
               </div>
 
               <input
@@ -808,30 +864,143 @@ export default function NutriLensApp() {
                     </div>
                   </div>
 
-                  {/* Portion Multiplier + Centered Quick Add */}
+                  {/* Human Portion Selector + Centered Quick Add */}
                   <div className="mt-4 flex flex-col items-center gap-3 border-t border-[#1F3A33]/60 pt-3.5">
                     {labelData ? (
-                      <div className="flex items-center gap-2">
-                        <span className="text-[11px] text-slate-400">Porciones:</span>
-                        <div className="nl-card-inner inline-flex items-center gap-1 rounded-xl p-0.5">
-                          {PORTION_MULTIPLIERS.map((m) => (
+                      <div className="flex w-full flex-col items-center gap-2">
+                        <div className="flex flex-wrap items-center justify-center gap-2">
+                          <div className="nl-card-inner inline-flex items-center gap-1 rounded-xl p-0.5">
+                            {(result.scanMode === 'meal'
+                              ? [
+                                  { label: 'Pequeño', val: 0.75 },
+                                  { label: 'Normal', val: 1 },
+                                  { label: 'Grande', val: 1.35 },
+                                ]
+                              : [
+                                  { label: '½', val: 0.5 },
+                                  { label: '1 porción', val: 1 },
+                                  { label: '2', val: 2 },
+                                ]
+                            ).map((presetBtn) => (
+                              <button
+                                key={presetBtn.label}
+                                type="button"
+                                onClick={() => applyPortionMultiplier(presetBtn.val)}
+                                className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold transition ${
+                                  Math.abs(multiplier - presetBtn.val) < 0.02
+                                    ? 'nl-cta-green font-bold'
+                                    : 'text-slate-400 hover:text-white'
+                                }`}
+                              >
+                                {presetBtn.label}
+                              </button>
+                            ))}
+                          </div>
+
+                          {/* Editable - [ N ] + stepper for units/eggs/portions */}
+                          <div className="nl-card-inner inline-flex items-center rounded-xl p-0.5">
                             <button
-                              key={m}
                               type="button"
+                              aria-label="Restar porción"
                               onClick={() => {
-                                setMultiplier(m);
-                                setAddedToDay(false);
+                                const next =
+                                  multiplier <= 1
+                                    ? Math.max(0.25, multiplier - 0.25)
+                                    : multiplier - 1;
+                                applyPortionMultiplier(next);
                               }}
-                              className={`rounded-lg px-2 py-0.5 font-mono text-[11px] font-semibold tabular-nums transition ${
-                                multiplier === m
-                                  ? 'nl-cta-green font-bold'
-                                  : 'text-slate-400 hover:text-white'
-                              }`}
+                              className="rounded-lg p-1.5 text-slate-300 hover:text-white"
                             >
-                              {m}×
+                              <Minus className="h-3 w-3" />
                             </button>
-                          ))}
+                            <input
+                              type="number"
+                              inputMode="decimal"
+                              step="any"
+                              min={0.1}
+                              max={20}
+                              aria-label="Cantidad de porciones o unidades"
+                              value={portionInput}
+                              onChange={(e) => {
+                                const raw = e.target.value;
+                                setPortionInput(raw);
+                                const parsed = Number(raw.replace(',', '.'));
+                                if (Number.isFinite(parsed) && parsed > 0) {
+                                  const clamped = Math.min(20, parsed);
+                                  setMultiplier(clamped);
+                                  if (baseServing) {
+                                    setGramsInput(
+                                      String(Math.round(baseServing.amount * clamped))
+                                    );
+                                  }
+                                  setAddedToDay(false);
+                                }
+                              }}
+                              onBlur={() => {
+                                if (!portionInput.trim() || Number(portionInput) <= 0) {
+                                  applyPortionMultiplier(1);
+                                }
+                              }}
+                              className="w-11 bg-transparent text-center font-mono text-xs font-bold text-white tabular-nums outline-none"
+                            />
+                            <button
+                              type="button"
+                              aria-label="Sumar porción"
+                              onClick={() => {
+                                const next =
+                                  multiplier < 1 ? 1 : Math.floor(multiplier) + 1;
+                                applyPortionMultiplier(next);
+                              }}
+                              className="rounded-lg p-1.5 text-slate-300 hover:text-white"
+                            >
+                              <Plus className="h-3 w-3" />
+                            </button>
+                          </div>
+
+                          {baseServing && (
+                            <label className="nl-card-inner inline-flex items-center gap-1 rounded-xl px-2 py-1 text-[11px] text-slate-400">
+                              <input
+                                type="number"
+                                inputMode="numeric"
+                                min={1}
+                                max={5000}
+                                aria-label={`Cantidad en ${baseServing.unit}`}
+                                value={
+                                  gramsInput !== ''
+                                    ? gramsInput
+                                    : String(Math.round(baseServing.amount * multiplier))
+                                }
+                                onChange={(e) => {
+                                  const raw = e.target.value;
+                                  setGramsInput(raw);
+                                  const parsed = Number(raw);
+                                  if (Number.isFinite(parsed) && parsed > 0) {
+                                    const nextMult =
+                                      Math.round((parsed / baseServing.amount) * 100) /
+                                      100;
+                                    setMultiplier(Math.min(20, Math.max(0.1, nextMult)));
+                                    setPortionInput(String(nextMult));
+                                    setAddedToDay(false);
+                                  }
+                                }}
+                                onBlur={() => {
+                                  if (!gramsInput.trim() || Number(gramsInput) <= 0) {
+                                    setGramsInput(
+                                      String(Math.round(baseServing.amount * multiplier))
+                                    );
+                                  }
+                                }}
+                                className="w-12 bg-transparent text-right font-mono text-xs font-bold text-white tabular-nums outline-none"
+                              />
+                              <span>{baseServing.unit}</span>
+                            </label>
+                          )}
                         </div>
+                        <span className="text-[10px] text-slate-400">
+                          {result.scanMode === 'meal'
+                            ? 'Estimación visual • ajusta tamaño o porciones'
+                            : `Base: ${labelData.macros.servingSize} • editable por porción o peso`}
+                        </span>
                       </div>
                     ) : (
                       <span className="text-[11px] text-slate-400">
@@ -949,8 +1118,8 @@ export default function NutriLensApp() {
                         Calorías de hoy
                       </div>
                       <div className="font-display text-sm font-bold text-white tabular-nums">
-                        {dailyMacros.calories.toLocaleString()} /{' '}
-                        {profile.dailyCalorieTarget.toLocaleString()} kcal
+                        {dailyMacros.calories.toLocaleString('en-US')} /{' '}
+                        {profile.dailyCalorieTarget.toLocaleString('en-US')} kcal
                       </div>
                       <div className="mt-1.5 h-1.5 w-36 overflow-hidden rounded-full bg-slate-700/40">
                         <div
@@ -1234,6 +1403,24 @@ export default function NutriLensApp() {
                   {labelData.verdictSummary}
                 </p>
 
+                {labelData.detectedItems && labelData.detectedItems.length > 0 && (
+                  <div className="nl-card-inner rounded-2xl p-3">
+                    <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-green-400">
+                      Alimentos detectados en el plato
+                    </p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {labelData.detectedItems.map((item) => (
+                        <span
+                          key={item}
+                          className="rounded-full border border-[#1F3A33] bg-[#081512]/70 px-2.5 py-1 text-xs text-slate-200"
+                        >
+                          {item}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
                 <div className="grid grid-cols-3 gap-2.5 text-xs">
                   <div className="nl-card-inner rounded-xl p-3">
                     <div className="text-slate-400">Azúcares</div>
@@ -1262,7 +1449,7 @@ export default function NutriLensApp() {
                   <div className="nl-card-inner rounded-xl p-3">
                     <div className="text-slate-400">Porción</div>
                     <div className="mt-1 font-bold text-white tabular-nums">
-                      {labelData.macros.servingSize} ({multiplier}×)
+                      {labelData.macros.servingSize} ({multiplier} porción{multiplier === 1 ? '' : 'es'})
                     </div>
                   </div>
                 </div>
@@ -1654,16 +1841,34 @@ function FitProfileEditor({
   const [showCalc, setShowCalc] = useState(false);
   const [showRules, setShowRules] = useState(false);
   const [calcFeedback, setCalcFeedback] = useState<string | null>(null);
-  const [weightKg, setWeightKg] = useState(72);
-  const [heightCm, setHeightCm] = useState(174);
-  const [age, setAge] = useState(26);
+  const [weightInput, setWeightInput] = useState('72');
+  const [heightInput, setHeightInput] = useState('174');
+  const [ageInput, setAgeInput] = useState('26');
+  const [calorieInput, setCalorieInput] = useState(
+    String(profile.dailyCalorieTarget)
+  );
+  const [proteinInput, setProteinInput] = useState(
+    String(profile.dailyProteinTarget)
+  );
   const [activityFactor, setActivityFactor] = useState<number>(1.55);
 
+  useEffect(() => {
+    setCalorieInput(String(profile.dailyCalorieTarget));
+    setProteinInput(String(profile.dailyProteinTarget));
+  }, [profile.dailyCalorieTarget, profile.dailyProteinTarget]);
+
   function calculateFromBody() {
+    const parsedWeight = Math.min(250, Math.max(35, Number(weightInput) || 72));
+    const parsedHeight = Math.min(230, Math.max(120, Number(heightInput) || 174));
+    const parsedAge = Math.min(99, Math.max(14, Number(ageInput) || 26));
+    setWeightInput(String(parsedWeight));
+    setHeightInput(String(parsedHeight));
+    setAgeInput(String(parsedAge));
+
     const { calories, protein } = calculateBodyTargets({
-      weightKg,
-      heightCm,
-      age,
+      weightKg: parsedWeight,
+      heightCm: parsedHeight,
+      age: parsedAge,
       activityFactor,
       goal: profile.goal,
     });
@@ -1673,6 +1878,8 @@ function FitProfileEditor({
       dailyCalorieTarget: calories,
       dailyProteinTarget: protein,
     });
+    setCalorieInput(String(calories));
+    setProteinInput(String(protein));
     setCalcFeedback(`✓ Metas actualizadas: ${calories} kcal • ${protein}g proteína`);
     setTimeout(() => setCalcFeedback(null), 3000);
   }
@@ -1748,16 +1955,30 @@ function FitProfileEditor({
             <span className="text-[11px] text-slate-400">Calorías (kcal)</span>
             <input
               type="number"
+              inputMode="numeric"
               min={800}
               max={6000}
               step={50}
-              value={profile.dailyCalorieTarget}
-              onChange={(e) =>
-                onUpdateProfile({
-                  ...profile,
-                  dailyCalorieTarget: Math.max(800, Number(e.target.value) || 1950),
-                })
-              }
+              value={calorieInput}
+              onChange={(e) => {
+                const raw = e.target.value;
+                setCalorieInput(raw);
+                const parsed = Number(raw);
+                if (Number.isFinite(parsed) && parsed >= 800 && parsed <= 6000) {
+                  onUpdateProfile({
+                    ...profile,
+                    dailyCalorieTarget: Math.round(parsed),
+                  });
+                }
+              }}
+              onBlur={() => {
+                const clamped = Math.min(
+                  6000,
+                  Math.max(800, Number(calorieInput) || profile.dailyCalorieTarget)
+                );
+                setCalorieInput(String(clamped));
+                onUpdateProfile({ ...profile, dailyCalorieTarget: clamped });
+              }}
               className="nl-card-inner mt-1.5 w-full rounded-xl px-3 py-2 font-mono text-xs text-white tabular-nums outline-none focus:border-green-500"
             />
           </label>
@@ -1765,16 +1986,30 @@ function FitProfileEditor({
             <span className="text-[11px] text-slate-400">Proteína (g)</span>
             <input
               type="number"
+              inputMode="numeric"
               min={30}
               max={400}
               step={5}
-              value={profile.dailyProteinTarget}
-              onChange={(e) =>
-                onUpdateProfile({
-                  ...profile,
-                  dailyProteinTarget: Math.max(30, Number(e.target.value) || 120),
-                })
-              }
+              value={proteinInput}
+              onChange={(e) => {
+                const raw = e.target.value;
+                setProteinInput(raw);
+                const parsed = Number(raw);
+                if (Number.isFinite(parsed) && parsed >= 30 && parsed <= 400) {
+                  onUpdateProfile({
+                    ...profile,
+                    dailyProteinTarget: Math.round(parsed),
+                  });
+                }
+              }}
+              onBlur={() => {
+                const clamped = Math.min(
+                  400,
+                  Math.max(30, Number(proteinInput) || profile.dailyProteinTarget)
+                );
+                setProteinInput(String(clamped));
+                onUpdateProfile({ ...profile, dailyProteinTarget: clamped });
+              }}
               className="nl-card-inner mt-1.5 w-full rounded-xl px-3 py-2 font-mono text-xs text-white tabular-nums outline-none focus:border-green-500"
             />
           </label>
@@ -1787,33 +2022,36 @@ function FitProfileEditor({
                 <span className="text-[10px] text-slate-400">Peso (kg)</span>
                 <input
                   type="number"
+                  inputMode="decimal"
                   min={35}
                   max={250}
-                  value={weightKg}
-                  onChange={(e) => setWeightKg(Number(e.target.value) || 70)}
-                  className="nl-card-inner mt-1 w-full rounded-lg px-2.5 py-1.5 text-xs text-white tabular-nums"
+                  value={weightInput}
+                  onChange={(e) => setWeightInput(e.target.value)}
+                  className="nl-card-inner mt-1 w-full rounded-lg px-2.5 py-1.5 text-xs text-white tabular-nums outline-none focus:border-green-500"
                 />
               </label>
               <label className="block">
                 <span className="text-[10px] text-slate-400">Altura (cm)</span>
                 <input
                   type="number"
+                  inputMode="numeric"
                   min={120}
                   max={230}
-                  value={heightCm}
-                  onChange={(e) => setHeightCm(Number(e.target.value) || 170)}
-                  className="nl-card-inner mt-1 w-full rounded-lg px-2.5 py-1.5 text-xs text-white tabular-nums"
+                  value={heightInput}
+                  onChange={(e) => setHeightInput(e.target.value)}
+                  className="nl-card-inner mt-1 w-full rounded-lg px-2.5 py-1.5 text-xs text-white tabular-nums outline-none focus:border-green-500"
                 />
               </label>
               <label className="block">
                 <span className="text-[10px] text-slate-400">Edad</span>
                 <input
                   type="number"
+                  inputMode="numeric"
                   min={14}
                   max={99}
-                  value={age}
-                  onChange={(e) => setAge(Number(e.target.value) || 25)}
-                  className="nl-card-inner mt-1 w-full rounded-lg px-2.5 py-1.5 text-xs text-white tabular-nums"
+                  value={ageInput}
+                  onChange={(e) => setAgeInput(e.target.value)}
+                  className="nl-card-inner mt-1 w-full rounded-lg px-2.5 py-1.5 text-xs text-white tabular-nums outline-none focus:border-green-500"
                 />
               </label>
             </div>

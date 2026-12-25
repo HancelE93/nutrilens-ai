@@ -78,7 +78,8 @@ function goalDescription(goal: FitProfile['goal']): string {
 export async function analyzeImageWithGemini(
   scanMode: ScanMode,
   imageDataUrl: string,
-  profile: FitProfile
+  profile: FitProfile,
+  userNote?: string
 ): Promise<LabelAnalysisResult | PantryAnalysisResult> {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
@@ -93,6 +94,9 @@ export async function analyzeImageWithGemini(
   const avoidancesText = profile.customAvoidances?.trim()
     ? profile.customAvoidances.trim()
     : 'Ninguna alergia o ingrediente adicional especificado';
+  const noteBlock = userNote?.trim()
+    ? `\n- Nota adicional del usuario (tómala muy en cuenta para cantidades o ingredientes ocultos): "${userNote.trim()}"`
+    : '';
 
   const prompt =
     scanMode === 'label'
@@ -100,7 +104,7 @@ export async function analyzeImageWithGemini(
 Analiza la imagen de la etiqueta nutricional / lista de ingredientes considerando este perfil del usuario:
 - Objetivo Fit: ${goalDescription(profile.goal)}
 - Restricciones: ${restrictionsText}
-- Alergias o ingredientes a evitar: ${avoidancesText}
+- Alergias o ingredientes a evitar: ${avoidancesText}${noteBlock}
 
 Responde ÚNICAMENTE con un objeto JSON válido (sin markdown ni texto extra) con esta estructura exacta:
 {
@@ -124,11 +128,42 @@ Responde ÚNICAMENTE con un objeto JSON válido (sin markdown ni texto extra) co
   "positives": ["string"],
   "fitRecommendation": "string"
 }`
+      : scanMode === 'meal'
+      ? `Eres NutriLens AI, un nutricionista deportivo experto en estimación visual de platos de comida.
+Analiza la comida o plato servido en la imagen (por ejemplo: huevos, pollo, arroz, ensalada, pasta, desayuno o almuerzo) considerando este perfil del usuario:
+- Objetivo Fit: ${goalDescription(profile.goal)}
+- Restricciones: ${restrictionsText}
+- Alergias o ingredientes a evitar: ${avoidancesText}${noteBlock}
+
+Estima de forma realista cada alimento visible, sus porciones aproximadas (en unidades o gramos) y calcula las calorías y macronutrientes totales de lo mostrado (o ajustado según la nota del usuario).
+Responde ÚNICAMENTE con un objeto JSON válido (sin markdown ni texto extra) con esta estructura exacta:
+{
+  "productName": "string (nombre descriptivo del plato, ej. '3 Huevos Revueltos con Aguacate' o 'Bowl de Pollo y Arroz')",
+  "brandOrType": "Estimación visual de plato",
+  "fitScore": number (0 a 100),
+  "verdict": "apto" | "moderar" | "evitar",
+  "verdictSummary": "string (máx 2 frases claras sobre su equilibrio nutricional)",
+  "macros": {
+    "servingSize": "string (ej. '1 plato (~380 g)' o '3 unidades')",
+    "calories": number,
+    "proteinGrams": number,
+    "carbsGrams": number,
+    "sugarGrams": number,
+    "fatGrams": number,
+    "sodiumMg": number
+  },
+  "detectedItems": ["string (ej. '~150 g pechuga a la plancha', '~180 g arroz cocido', '1/2 aguacate')"],
+  "alerts": [
+    { "ingredient": "string", "severity": "high" | "medium", "reason": "string" }
+  ],
+  "positives": ["string"],
+  "fitRecommendation": "string (consejo práctico para equilibrar o mejorar este plato)"
+}`
       : `Eres NutriLens SmartPantry, un chef y nutricionista deportivo.
 Identifica todos los alimentos o ingredientes visibles en esta foto y propón 3 recetas saludables y prácticas adaptadas a este perfil:
 - Objetivo Fit: ${goalDescription(profile.goal)}
 - Restricciones: ${restrictionsText}
-- Alergias o ingredientes a evitar (EXCLUIR obligatoriamente): ${avoidancesText}
+- Alergias o ingredientes a evitar (EXCLUIR obligatoriamente): ${avoidancesText}${noteBlock}
 
 Responde ÚNICAMENTE con un objeto JSON válido (sin markdown ni texto extra) con esta estructura exacta:
 {

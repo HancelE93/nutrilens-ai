@@ -306,4 +306,94 @@ export const SAMPLE_PRESETS: SampleScanPreset[] = [
       };
     },
   },
+  {
+    id: 'sample-meal',
+    scanMode: 'meal',
+    label: 'Bowl Pollo & Aguacate',
+    subtitle: 'Plato servido • Estimación visual',
+    badge: '95/100',
+    previewSvg: svgDataUrl(`
+      <svg xmlns="http://www.w3.org/2000/svg" width="420" height="260" viewBox="0 0 420 260">
+        <rect width="420" height="260" rx="16" fill="#071310"/>
+        <circle cx="210" cy="130" r="96" fill="#0f231d" stroke="#22c55e" stroke-width="3"/>
+        <circle cx="210" cy="130" r="78" fill="#132b24"/>
+        <ellipse cx="176" cy="116" rx="34" ry="22" fill="#f59e0b" opacity="0.9"/>
+        <ellipse cx="242" cy="112" rx="30" ry="20" fill="#84cc16" opacity="0.9"/>
+        <ellipse cx="210" cy="156" rx="44" ry="22" fill="#e2e8f0" opacity="0.9"/>
+        <text x="210" y="246" text-anchor="middle" fill="#86efac" font-family="Arial, sans-serif" font-size="12" font-weight="bold">PLATO DEMO • POLLO + ARROZ + AGUACATE</text>
+      </svg>
+    `),
+    evaluateLabel: (profile) => {
+      const isVegan = profile.restrictions.includes('Vegano');
+      if (isVegan) {
+        return {
+          productName: 'Bowl de Pollo a la Plancha y Aguacate',
+          brandOrType: 'Estimación visual de plato',
+          fitScore: 28,
+          verdict: 'evitar',
+          verdictSummary:
+            'Contiene pechuga de pollo a la plancha, incompatible con tu restricción Vegano.',
+          macros: {
+            servingSize: '1 plato (~410 g)',
+            calories: 520,
+            proteinGrams: 42,
+            carbsGrams: 46,
+            sugarGrams: 3,
+            fatGrams: 18,
+            sodiumMg: 310,
+          },
+          detectedItems: [
+            '~160 g pechuga de pollo a la plancha',
+            '~160 g arroz cocido',
+            '½ aguacate + hojas verdes',
+          ],
+          alerts: [
+            {
+              ingredient: 'Pechuga de pollo',
+              severity: 'high',
+              reason: 'No apto para alimentación vegana.',
+            },
+          ],
+          positives: [
+            'Grasas saludables del aguacate y vegetales frescos',
+          ],
+          fitRecommendation:
+            'Sustituye el pollo por 160 g de tofu sellado o tempeh para mantener un perfil proteico alto.',
+        };
+      }
+
+      return {
+        productName: 'Bowl de Pollo a la Plancha y Aguacate',
+        brandOrType: 'Estimación visual de plato',
+        fitScore: 95,
+        verdict: 'apto',
+        verdictSummary:
+          'Plato muy completo y saciante: 42 g de proteína magra, carbohidratos moderados y grasas saludables.',
+        macros: {
+          servingSize: '1 plato (~410 g)',
+          calories: 520,
+          proteinGrams: 42,
+          carbsGrams: 46,
+          sugarGrams: 3,
+          fatGrams: 18,
+          sodiumMg: 310,
+        },
+        detectedItems: [
+          '~160 g pechuga de pollo a la plancha',
+          '~160 g arroz cocido',
+          '½ aguacate + ensalada verde',
+        ],
+        alerts: [],
+        positives: [
+          '42 g de proteína de alta calidad en una sola comida',
+          'Grasas monoinsaturadas del aguacate',
+          'Bajo en azúcares añadidos y sodio controlado',
+        ],
+        fitRecommendation:
+          profile.goal === 'cut'
+            ? 'Excelente almuerzo para definición; si quieres menos calorías, pide o sirve media porción de arroz.'
+            : 'Comida equilibrada ideal para almuerzo o post-entrenamiento.',
+      };
+    },
+  },
 ];
