@@ -8,6 +8,7 @@ import {
   CheckCircle2,
   ChefHat,
   Clock,
+  Download,
   Flame,
   History,
   Plus,
@@ -33,6 +34,11 @@ import {
 const PROFILE_KEY = 'nutrilens_profile_v1';
 const DAILY_KEY = 'nutrilens_daily_macros_v1';
 const HISTORY_KEY = 'nutrilens_history_v1';
+
+interface BeforeInstallPromptEvent extends Event {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
+}
 
 const GOALS: Array<{ id: FitGoal; label: string; kcal: number; protein: number }> = [
   { id: 'cut', label: 'Definición', kcal: 1950, protein: 160 },
@@ -61,12 +67,14 @@ export default function NutriLensApp() {
   const [profile, setProfile] = useState<FitProfile>(DEFAULT_PROFILE);
   const [scanMode, setScanMode] = useState<ScanMode>('label');
   const [previewUrl, setPreviewUrl] = useState<string>(SAMPLE_PRESETS[0].previewSvg);
+  const [isSamplePreview, setIsSamplePreview] = useState<boolean>(true);
   const [result, setResult] = useState<AnalyzeResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [geminiReady, setGeminiReady] = useState(false);
   const [dailyMacros, setDailyMacros] = useState({ calories: 0, protein: 0 });
   const [history, setHistory] = useState<ScanHistoryItem[]>([]);
+  const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
 
   // Live Camera state
   const [cameraOpen, setCameraOpen] = useState(false);
@@ -99,13 +107,33 @@ export default function NutriLensApp() {
       void navigator.serviceWorker.register('/sw.js').catch(() => null);
     }
 
+    const handleInstallPrompt = (e: Event) => {
+      e.preventDefault();
+      setInstallPrompt(e as BeforeInstallPromptEvent);
+    };
+    const handleAppInstalled = () => setInstallPrompt(null);
+
+    window.addEventListener('beforeinstallprompt', handleInstallPrompt);
+    window.addEventListener('appinstalled', handleAppInstalled);
+
     // Run initial sample scan so screen looks rich immediately
     void runSampleScan(SAMPLE_PRESETS[0], DEFAULT_PROFILE);
 
     return () => {
       stopCameraStream();
+      window.removeEventListener('beforeinstallprompt', handleInstallPrompt);
+      window.removeEventListener('appinstalled', handleAppInstalled);
     };
   }, []);
+
+  async function triggerInstallPwa() {
+    if (!installPrompt) return;
+    await installPrompt.prompt();
+    const choice = await installPrompt.userChoice;
+    if (choice.outcome === 'accepted') {
+      setInstallPrompt(null);
+    }
+  }
 
   function updateProfile(next: FitProfile) {
     setProfile(next);
@@ -145,7 +173,7 @@ export default function NutriLensApp() {
     localStorage.setItem(DAILY_KEY, JSON.stringify(zero));
   }
 
-  function pushHistory(data: AnalyzeResponse) {
+  function pushHistory(data: AnalyzeResponse, preview: string) {
     const title =
       data.labelResult?.productName ??
       (data.pantryResult
@@ -159,6 +187,7 @@ export default function NutriLensApp() {
       title,
       verdict: data.labelResult?.verdict,
       fitScore: data.labelResult?.fitScore,
+      previewUrl: preview.startsWith('data:image/svg') ? preview : undefined,
       macros: data.labelResult
         ? {
             calories: data.labelResult.macros.calories,
@@ -168,9 +197,11 @@ export default function NutriLensApp() {
       response: data,
     };
 
-    const next = [item, ...history].slice(0, 6);
-    setHistory(next);
-    localStorage.setItem(HISTORY_KEY, JSON.stringify(next));
+    setHistory((prev) => {
+      const next = [item, ...prev].slice(0, 6);
+      localStorage.setItem(HISTORY_KEY, JSON.stringify(next));
+      return next;
+    });
   }
 
   async function runSampleScan(
@@ -179,6 +210,7 @@ export default function NutriLensApp() {
   ) {
     setScanMode(preset.scanMode);
     setPreviewUrl(preset.previewSvg);
+    setIsSamplePreview(true);
     setLoading(true);
     setError(null);
     try {
@@ -194,7 +226,7 @@ export default function NutriLensApp() {
       const data = (await res.json()) as AnalyzeResponse & { error?: string };
       if (!res.ok) throw new Error(data.error ?? 'Error al analizar.');
       setResult(data);
-      pushHistory(data);
+      pushHistory(data, preset.previewSvg);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Error inesperado.');
     } finally {
@@ -205,6 +237,7 @@ export default function NutriLensApp() {
   async function analyzePhotoDataUrl(dataUrl: string, modeOverride?: ScanMode) {
     const mode = modeOverride ?? scanMode;
     setPreviewUrl(dataUrl);
+    setIsSamplePreview(false);
     setLoading(true);
     setError(null);
     try {
@@ -221,7 +254,7 @@ export default function NutriLensApp() {
       const data = (await res.json()) as AnalyzeResponse & { error?: string };
       if (!res.ok) throw new Error(data.error ?? 'Error al analizar la foto.');
       setResult(data);
-      pushHistory(data);
+      pushHistory(data, dataUrl);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Error procesando la imagen.');
     } finally {
@@ -286,7 +319,6 @@ export default function NutriLensApp() {
         }
       }, 60);
     } catch {
-      // Fallback to native file/camera input on mobile/desktop without camera permission
       fileInputRef.current?.click();
     }
   }
@@ -330,18 +362,19 @@ export default function NutriLensApp() {
               <ScanLine className="h-5 w-5 stroke-[2.5]" />
             </div>
             <div>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2.5">
                 <span className="font-display text-lg font-bold tracking-tight text-white">
                   NutriLens <span className="text-emerald-400">AI</span>
                 </span>
-                <span
-                  className={`rounded-full border px-2.5 py-0.5 font-mono text-[11px] font-medium ${
-                    geminiReady
-                      ? 'border-emerald-500/30 bg-emerald-500/15 text-emerald-300'
-                      : 'border-cyan-500/30 bg-cyan-500/10 text-cyan-300'
-                  }`}
-                >
-                  {geminiReady ? 'Gemini Vision Live' : 'Modo Fit Demo'}
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-slate-900/90 px-2.5 py-0.5 font-mono text-[11px] font-medium text-slate-200">
+                  <span
+                    className={`h-2 w-2 rounded-full ${
+                      geminiReady
+                        ? 'bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.8)]'
+                        : 'bg-amber-400'
+                    }`}
+                  />
+                  {geminiReady ? 'Vision Live' : 'Modo Demo'}
                 </span>
               </div>
               <p className="text-xs text-slate-400">
@@ -350,62 +383,75 @@ export default function NutriLensApp() {
             </div>
           </div>
 
-          {/* Daily Fit Tracker Pill */}
-          <div className="flex flex-wrap items-center gap-4 rounded-2xl border border-white/10 bg-slate-900/80 px-4 py-2 text-xs">
-            <div className="min-w-[155px]">
-              <div className="flex items-center justify-between gap-3 text-slate-400 tabular-nums">
-                <span className="flex items-center gap-1 font-medium text-slate-200">
-                  <Flame className="h-3.5 w-3.5 text-amber-400" />
-                  Calorías hoy
-                </span>
-                <span>
-                  {dailyMacros.calories} / {profile.dailyCalorieTarget}
-                </span>
-              </div>
-              <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
-                <div
-                  className="h-full rounded-full bg-gradient-to-r from-amber-400 to-orange-500 transition-all"
-                  style={{ width: `${calPct}%` }}
-                />
-              </div>
-            </div>
-
-            <div className="h-7 w-px bg-white/10 hidden sm:block" />
-
-            <div className="min-w-[155px]">
-              <div className="flex items-center justify-between gap-3 text-slate-400 tabular-nums">
-                <span className="flex items-center gap-1 font-medium text-slate-200">
-                  <Activity className="h-3.5 w-3.5 text-emerald-400" />
-                  Proteína hoy
-                </span>
-                <span>
-                  {dailyMacros.protein}g / {profile.dailyProteinTarget}g
-                </span>
-              </div>
-              <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
-                <div
-                  className="h-full rounded-full bg-gradient-to-r from-emerald-400 to-cyan-400 transition-all"
-                  style={{ width: `${protPct}%` }}
-                />
-              </div>
-            </div>
-
-            {dailyMacros.calories > 0 && (
+          <div className="flex flex-wrap items-center gap-3">
+            {installPrompt && (
               <button
                 type="button"
-                onClick={resetDayMacros}
-                title="Reiniciar contador diario"
-                className="rounded-lg p-1.5 text-slate-400 transition hover:bg-white/10 hover:text-white"
+                onClick={() => void triggerInstallPwa()}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-3 py-2 text-xs font-semibold text-emerald-300 transition hover:bg-emerald-500/20"
               >
-                <RotateCcw className="h-3.5 w-3.5" />
+                <Download className="h-3.5 w-3.5" />
+                Instalar PWA
               </button>
             )}
+
+            {/* Daily Fit Tracker Pill */}
+            <div className="flex flex-wrap items-center gap-4 rounded-2xl border border-white/10 bg-slate-900/80 px-4 py-2 text-xs">
+              <div className="min-w-[160px]">
+                <div className="flex items-center justify-between gap-3 text-slate-400 tabular-nums">
+                  <span className="flex items-center gap-1 font-medium text-slate-200">
+                    <Flame className="h-3.5 w-3.5 text-amber-400" />
+                    Calorías hoy
+                  </span>
+                  <span className="font-mono text-[11px] text-slate-300">
+                    {dailyMacros.calories} / {profile.dailyCalorieTarget}
+                  </span>
+                </div>
+                <div className="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-slate-800">
+                  <div
+                    className="h-full rounded-full bg-gradient-to-r from-amber-400 to-orange-500 transition-all duration-300"
+                    style={{ width: `${calPct}%` }}
+                  />
+                </div>
+              </div>
+
+              <div className="hidden h-7 w-px bg-white/10 sm:block" />
+
+              <div className="min-w-[160px]">
+                <div className="flex items-center justify-between gap-3 text-slate-400 tabular-nums">
+                  <span className="flex items-center gap-1 font-medium text-slate-200">
+                    <Activity className="h-3.5 w-3.5 text-emerald-400" />
+                    Proteína hoy
+                  </span>
+                  <span className="font-mono text-[11px] text-slate-300">
+                    {dailyMacros.protein}g / {profile.dailyProteinTarget}g
+                  </span>
+                </div>
+                <div className="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-slate-800">
+                  <div
+                    className="h-full rounded-full bg-gradient-to-r from-emerald-400 to-cyan-400 transition-all duration-300"
+                    style={{ width: `${protPct}%` }}
+                  />
+                </div>
+              </div>
+
+              {dailyMacros.calories > 0 && (
+                <button
+                  type="button"
+                  onClick={resetDayMacros}
+                  title="Reiniciar contador diario"
+                  className="rounded-lg p-1.5 text-slate-400 transition hover:bg-white/10 hover:text-white"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
           </div>
         </div>
       </header>
 
       {/* Main Content */}
-      <main className="mx-auto grid w-full max-w-[1440px] flex-1 grid-cols-1 gap-6 px-4 py-6 sm:px-8 lg:grid-cols-[430px_1fr]">
+      <main className="mx-auto grid w-full max-w-[1440px] flex-1 grid-cols-1 gap-6 px-4 pt-6 pb-12 sm:px-8 lg:grid-cols-[430px_1fr]">
         {/* Left Column: Fit Profile + Scanner */}
         <aside className="flex flex-col gap-5">
           {/* Fit Profile Card */}
@@ -521,7 +567,7 @@ export default function NutriLensApp() {
                   </button>
                   <button
                     type="button"
-                    onClick={captureFromCamera}
+                    onClick={() => void captureFromCamera()}
                     className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500 px-4 py-1.5 text-xs font-bold text-slate-950"
                   >
                     <Camera className="h-3.5 w-3.5" />
@@ -530,13 +576,22 @@ export default function NutriLensApp() {
                 </div>
               </div>
             ) : (
-              <div className="overflow-hidden rounded-2xl border border-white/10 bg-slate-950/80">
-                <img
-                  src={previewUrl}
-                  alt="Vista previa del alimento o etiqueta"
-                  className="h-44 w-full object-cover"
-                />
-                <div className="grid grid-cols-2 gap-2 p-2.5">
+              <div className="overflow-hidden rounded-2xl border border-white/10 bg-slate-950/90">
+                <div className="relative aspect-[16/10] w-full bg-slate-950 p-2">
+                  {isSamplePreview && (
+                    <span className="absolute top-3 left-3 z-10 rounded-full border border-white/15 bg-slate-900/90 px-2.5 py-0.5 font-mono text-[10px] font-medium text-slate-300 backdrop-blur">
+                      Ejemplo demo
+                    </span>
+                  )}
+                  <img
+                    src={previewUrl}
+                    alt="Vista previa del alimento o etiqueta"
+                    className={`h-full w-full rounded-xl ${
+                      isSamplePreview ? 'object-contain' : 'object-cover'
+                    }`}
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-2 border-t border-white/10 p-2.5">
                   <button
                     type="button"
                     disabled={loading}
@@ -589,7 +644,7 @@ export default function NutriLensApp() {
                     type="button"
                     disabled={loading}
                     onClick={() => void runSampleScan(preset)}
-                    className="flex w-full items-center justify-between gap-2 rounded-xl border border-white/10 bg-slate-950/60 px-3 py-2 text-left transition hover:border-emerald-500/40 hover:bg-slate-900 disabled:opacity-50"
+                    className="flex w-full items-center justify-between gap-2 rounded-xl border border-white/10 bg-slate-950/60 px-3 py-2.5 text-left transition hover:border-emerald-500/40 hover:bg-slate-900 disabled:opacity-50"
                   >
                     <div className="min-w-0">
                       <div className="truncate text-xs font-semibold text-white">
@@ -599,7 +654,7 @@ export default function NutriLensApp() {
                         {preset.subtitle}
                       </div>
                     </div>
-                    <span className="shrink-0 rounded-lg border border-white/10 bg-white/5 px-2 py-0.5 font-mono text-[11px] text-emerald-300">
+                    <span className="shrink-0 rounded-lg border border-white/10 bg-white/5 px-2 py-0.5 font-mono text-[11px] text-emerald-300 tabular-nums">
                       {preset.badge}
                     </span>
                   </button>
@@ -624,7 +679,6 @@ export default function NutriLensApp() {
           ) : result?.scanMode === 'label' && result.labelResult ? (
             <LabelResultPanel
               data={result.labelResult}
-              engine={result.engine}
               onAddToDay={() =>
                 addMacrosToDay(
                   result.labelResult!.macros.calories,
@@ -635,7 +689,6 @@ export default function NutriLensApp() {
           ) : result?.scanMode === 'pantry' && result.pantryResult ? (
             <PantryResultPanel
               data={result.pantryResult}
-              engine={result.engine}
               onAddRecipe={(recipe) =>
                 addMacrosToDay(recipe.calories, recipe.proteinGrams)
               }
@@ -649,39 +702,94 @@ export default function NutriLensApp() {
                 <History className="h-4 w-4 text-cyan-400" />
                 <span>Escaneos recientes</span>
               </div>
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-                {history.map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => {
-                      setScanMode(item.scanMode);
-                      setResult(item.response);
-                    }}
-                    className="rounded-xl border border-white/10 bg-slate-950/60 p-3 text-left transition hover:border-emerald-500/40"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="truncate text-xs font-semibold text-white">
-                        {item.title}
-                      </span>
-                      <span className="font-mono text-[10px] text-slate-400">
-                        {item.timestamp}
-                      </span>
-                    </div>
-                    {item.fitScore !== undefined && (
-                      <div className="mt-1 text-[11px] text-emerald-300 tabular-nums">
-                        Score Fit: {item.fitScore}/100
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 xl:grid-cols-3">
+                {history.map((item) => {
+                  const chip = historyChipStyle(item);
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => {
+                        setScanMode(item.scanMode);
+                        setResult(item.response);
+                        if (item.previewUrl) {
+                          setPreviewUrl(item.previewUrl);
+                          setIsSamplePreview(true);
+                        }
+                      }}
+                      className="group rounded-2xl border border-white/10 bg-slate-950/65 p-3.5 text-left transition hover:border-emerald-500/45 hover:bg-slate-900"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <span className="line-clamp-1 text-xs font-semibold text-white group-hover:text-emerald-300">
+                          {item.title}
+                        </span>
+                        <span className="shrink-0 font-mono text-[10px] text-slate-400 tabular-nums">
+                          {item.timestamp}
+                        </span>
                       </div>
-                    )}
-                  </button>
-                ))}
+                      <div className="mt-2 flex items-center justify-between gap-2">
+                        <span
+                          className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${chip.className}`}
+                        >
+                          {chip.label}
+                        </span>
+                        {item.fitScore !== undefined && (
+                          <span className="font-mono text-[11px] text-slate-300 tabular-nums">
+                            {item.fitScore}/100
+                          </span>
+                        )}
+                      </div>
+                    </button>
+                  );
+                })}
               </div>
             </div>
           )}
+
+          {/* Discreet Disclaimer Footer */}
+          <footer className="px-2 pt-1 text-center text-[11px] leading-relaxed text-slate-500">
+            Los valores nutricionales, puntajes Fit y recetas son estimaciones
+            orientativas generadas por IA y no sustituyen asesoría médica ni
+            nutricional profesional.
+          </footer>
         </section>
       </main>
     </div>
   );
+}
+
+function historyChipStyle(item: ScanHistoryItem): {
+  label: string;
+  className: string;
+} {
+  if (item.scanMode === 'pantry') {
+    return {
+      label: 'Recetas',
+      className: 'border-cyan-500/35 bg-cyan-500/10 text-cyan-300',
+    };
+  }
+  switch (item.verdict) {
+    case 'apto':
+      return {
+        label: 'Apto',
+        className: 'border-emerald-500/35 bg-emerald-500/10 text-emerald-300',
+      };
+    case 'moderar':
+      return {
+        label: 'Moderar',
+        className: 'border-amber-500/35 bg-amber-500/10 text-amber-300',
+      };
+    case 'evitar':
+      return {
+        label: 'Evitar',
+        className: 'border-rose-500/35 bg-rose-500/10 text-rose-300',
+      };
+    default:
+      return {
+        label: 'Escaneo',
+        className: 'border-white/15 bg-white/5 text-slate-300',
+      };
+  }
 }
 
 function verdictBadgeStyle(verdict: VerdictLevel) {
@@ -709,11 +817,9 @@ function verdictBadgeStyle(verdict: VerdictLevel) {
 
 function LabelResultPanel({
   data,
-  engine,
   onAddToDay,
 }: {
   data: NonNullable<AnalyzeResponse['labelResult']>;
-  engine: AnalyzeResponse['engine'];
   onAddToDay: () => void;
 }) {
   const style = verdictBadgeStyle(data.verdict);
@@ -723,35 +829,78 @@ function LabelResultPanel({
     setAdded(false);
   }, [data.productName]);
 
+  const macroCards = [
+    {
+      label: 'Calorías',
+      value: `${data.macros.calories} kcal`,
+      cardClass: 'border-white/10 bg-slate-950/75',
+      valueClass: 'text-amber-300',
+    },
+    {
+      label: 'Proteína',
+      value: `${data.macros.proteinGrams} g`,
+      cardClass:
+        data.macros.proteinGrams >= 15
+          ? 'border-emerald-500/35 bg-emerald-500/10'
+          : 'border-white/10 bg-slate-950/75',
+      valueClass: 'text-emerald-400',
+    },
+    {
+      label: 'Carbs',
+      value: `${data.macros.carbsGrams} g`,
+      cardClass: 'border-white/10 bg-slate-950/75',
+      valueClass: 'text-cyan-300',
+    },
+    {
+      label: 'Azúcares',
+      value: `${data.macros.sugarGrams} g`,
+      cardClass:
+        data.macros.sugarGrams > 10
+          ? 'border-rose-500/40 bg-rose-500/10'
+          : 'border-white/10 bg-slate-950/75',
+      valueClass: data.macros.sugarGrams > 10 ? 'text-rose-300' : 'text-slate-100',
+    },
+    {
+      label: 'Grasas',
+      value: `${data.macros.fatGrams} g`,
+      cardClass: 'border-white/10 bg-slate-950/75',
+      valueClass: 'text-slate-100',
+    },
+    {
+      label: 'Sodio',
+      value: `${data.macros.sodiumMg} mg`,
+      cardClass:
+        data.macros.sodiumMg > 350
+          ? 'border-amber-500/35 bg-amber-500/10'
+          : 'border-white/10 bg-slate-950/75',
+      valueClass: data.macros.sodiumMg > 350 ? 'text-amber-300' : 'text-slate-100',
+    },
+  ];
+
   return (
     <div className="space-y-5">
       {/* Hero Verdict Card */}
-      <div className="rounded-3xl border border-white/10 bg-slate-900/70 p-6 backdrop-blur-xl">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="space-y-2">
-            <div className="flex flex-wrap items-center gap-2">
-              <span
-                className={`rounded-full border px-3 py-1 font-mono text-xs font-bold ${style.border}`}
-              >
-                {style.label}
-              </span>
-              <span className="rounded-full border border-white/10 bg-white/5 px-2.5 py-0.5 font-mono text-[11px] text-slate-400">
-                {engine === 'gemini-vision' ? 'Gemini Vision' : 'Demo Fit'}
-              </span>
-            </div>
-            <h1 className="font-display text-2xl font-bold text-white">
+      <div className="rounded-3xl border border-white/10 bg-slate-900/70 p-6 sm:p-8 backdrop-blur-xl">
+        <div className="flex flex-wrap items-start justify-between gap-6">
+          <div className="space-y-2.5">
+            <span
+              className={`inline-block rounded-full border px-3 py-1 font-mono text-xs font-bold ${style.border}`}
+            >
+              {style.label}
+            </span>
+            <h1 className="font-display text-2xl font-bold tracking-tight text-white sm:text-3xl">
               {data.productName}
             </h1>
-            <p className="text-xs text-slate-400">
+            <p className="text-xs text-slate-400 tabular-nums">
               {data.brandOrType} • Porción analizada: {data.macros.servingSize}
             </p>
-            <p className="max-w-2xl text-sm leading-relaxed text-slate-200">
+            <p className="max-w-2xl pt-1 text-sm leading-relaxed text-slate-200">
               {data.verdictSummary}
             </p>
           </div>
 
           {/* Score Ring */}
-          <div className="flex flex-col items-center gap-2">
+          <div className="flex flex-col items-center gap-2.5">
             <div
               className={`flex h-24 w-24 flex-col items-center justify-center rounded-full border-4 ${style.ring}`}
             >
@@ -768,9 +917,9 @@ function LabelResultPanel({
                 onAddToDay();
                 setAdded(true);
               }}
-              className={`inline-flex items-center gap-1 rounded-xl px-3 py-1.5 text-xs font-bold transition ${
+              className={`inline-flex items-center gap-1 rounded-xl px-3.5 py-1.5 text-xs font-bold transition ${
                 added
-                  ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+                  ? 'border border-emerald-500/40 bg-emerald-500/20 text-emerald-300'
                   : 'bg-emerald-500 text-slate-950 hover:bg-emerald-400'
               }`}
             >
@@ -788,25 +937,16 @@ function LabelResultPanel({
         </div>
 
         {/* Macros Grid */}
-        <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-          {[
-            { label: 'Calorías', value: `${data.macros.calories} kcal`, accent: 'text-amber-300' },
-            { label: 'Proteína', value: `${data.macros.proteinGrams} g`, accent: 'text-emerald-400' },
-            { label: 'Carbs', value: `${data.macros.carbsGrams} g`, accent: 'text-cyan-300' },
-            {
-              label: 'Azúcares',
-              value: `${data.macros.sugarGrams} g`,
-              accent: data.macros.sugarGrams > 10 ? 'text-rose-400' : 'text-slate-200',
-            },
-            { label: 'Grasas', value: `${data.macros.fatGrams} g`, accent: 'text-slate-200' },
-            { label: 'Sodio', value: `${data.macros.sodiumMg} mg`, accent: 'text-slate-200' },
-          ].map((m) => (
+        <div className="mt-7 grid grid-cols-2 gap-3.5 border-t border-white/10 pt-6 sm:grid-cols-3 lg:grid-cols-6">
+          {macroCards.map((m) => (
             <div
               key={m.label}
-              className="rounded-2xl border border-white/10 bg-slate-950/75 p-3"
+              className={`rounded-2xl border p-3.5 transition ${m.cardClass}`}
             >
-              <div className="text-[11px] text-slate-400">{m.label}</div>
-              <div className={`mt-1 text-base font-bold tabular-nums ${m.accent}`}>
+              <div className="text-[11px] font-medium text-slate-400">
+                {m.label}
+              </div>
+              <div className={`mt-1.5 text-base font-bold tabular-nums ${m.valueClass}`}>
                 {m.value}
               </div>
             </div>
@@ -814,15 +954,15 @@ function LabelResultPanel({
         </div>
       </div>
 
-      {/* Alerts & Positives */}
+      {/* Alerts & Editorial Coach Fit */}
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        <div className="rounded-3xl border border-white/10 bg-slate-900/65 p-5 backdrop-blur-xl">
-          <div className="mb-3 flex items-center gap-2 font-display text-sm font-bold text-rose-300">
+        <div className="rounded-3xl border border-white/10 bg-slate-900/65 p-6 backdrop-blur-xl">
+          <div className="mb-3.5 flex items-center gap-2 font-display text-sm font-bold text-rose-300">
             <ShieldAlert className="h-4 w-4" />
             <span>Alertas de Ingredientes</span>
           </div>
           {data.alerts.length === 0 ? (
-            <p className="text-xs text-emerald-300">
+            <p className="text-xs leading-relaxed text-emerald-300">
               ✓ No se detectaron ingredientes críticos ni conflictos con tu perfil.
             </p>
           ) : (
@@ -833,19 +973,19 @@ function LabelResultPanel({
                   className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-xs"
                 >
                   <div className="font-bold text-rose-200">{a.ingredient}</div>
-                  <div className="mt-0.5 text-rose-100/80">{a.reason}</div>
+                  <div className="mt-0.5 text-rose-100/85">{a.reason}</div>
                 </div>
               ))}
             </div>
           )}
         </div>
 
-        <div className="rounded-3xl border border-white/10 bg-slate-900/65 p-5 backdrop-blur-xl">
-          <div className="mb-3 flex items-center gap-2 font-display text-sm font-bold text-emerald-300">
+        <div className="rounded-3xl border border-white/10 bg-slate-900/65 p-6 backdrop-blur-xl">
+          <div className="mb-3.5 flex items-center gap-2 font-display text-sm font-bold text-emerald-300">
             <CheckCircle2 className="h-4 w-4" />
             <span>Puntos Positivos &amp; Coach Fit</span>
           </div>
-          <ul className="space-y-1.5 text-xs text-slate-200">
+          <ul className="space-y-2 text-xs text-slate-200">
             {data.positives.map((p) => (
               <li key={p} className="flex items-start gap-2">
                 <span className="text-emerald-400">•</span>
@@ -853,10 +993,12 @@ function LabelResultPanel({
               </li>
             ))}
           </ul>
-          <div className="mt-4 rounded-xl border border-cyan-500/25 bg-cyan-500/10 p-3 text-xs text-cyan-100">
-            <strong className="text-cyan-300">Consejo Fit:</strong>{' '}
+          <blockquote className="mt-5 border-l-2 border-cyan-400 pl-4 py-0.5 text-xs leading-relaxed text-slate-200">
+            <span className="block font-display text-[11px] font-bold uppercase tracking-wider text-cyan-300">
+              Nota del Coach Fit
+            </span>
             {data.fitRecommendation}
-          </div>
+          </blockquote>
         </div>
       </div>
     </div>
@@ -865,28 +1007,23 @@ function LabelResultPanel({
 
 function PantryResultPanel({
   data,
-  engine,
   onAddRecipe,
 }: {
   data: NonNullable<AnalyzeResponse['pantryResult']>;
-  engine: AnalyzeResponse['engine'];
   onAddRecipe: (recipe: FitRecipe) => void;
 }) {
   return (
     <div className="space-y-5">
-      <div className="rounded-3xl border border-white/10 bg-slate-900/70 p-6 backdrop-blur-xl">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <Utensils className="h-5 w-5 text-emerald-400" />
-            <h1 className="font-display text-xl font-bold text-white">
-              Ingredientes Detectados &amp; Recetas Fit
-            </h1>
-          </div>
-          <span className="rounded-full border border-white/10 bg-white/5 px-2.5 py-0.5 font-mono text-[11px] text-slate-400">
-            {engine === 'gemini-vision' ? 'Gemini Vision' : 'Demo Fit'}
-          </span>
+      <div className="rounded-3xl border border-white/10 bg-slate-900/70 p-6 sm:p-8 backdrop-blur-xl">
+        <div className="flex items-center gap-2.5">
+          <Utensils className="h-5 w-5 text-emerald-400" />
+          <h1 className="font-display text-xl font-bold text-white sm:text-2xl">
+            Ingredientes Detectados &amp; Recetas Fit
+          </h1>
         </div>
-        <p className="mt-2 text-sm text-slate-300">{data.summary}</p>
+        <p className="mt-2.5 text-sm leading-relaxed text-slate-300">
+          {data.summary}
+        </p>
         <div className="mt-4 flex flex-wrap gap-2">
           {data.detectedIngredients.map((ing) => (
             <span
@@ -903,7 +1040,7 @@ function PantryResultPanel({
         {data.recipes.map((recipe) => (
           <div
             key={recipe.title}
-            className="rounded-3xl border border-white/10 bg-slate-900/65 p-5 backdrop-blur-xl"
+            className="rounded-3xl border border-white/10 bg-slate-900/65 p-6 backdrop-blur-xl"
           >
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
@@ -930,7 +1067,7 @@ function PantryResultPanel({
               <button
                 type="button"
                 onClick={() => onAddRecipe(recipe)}
-                className="inline-flex items-center gap-1 rounded-xl bg-emerald-500 px-3 py-1.5 text-xs font-bold text-slate-950 transition hover:bg-emerald-400"
+                className="inline-flex items-center gap-1 rounded-xl bg-emerald-500 px-3.5 py-1.5 text-xs font-bold text-slate-950 transition hover:bg-emerald-400"
               >
                 <Plus className="h-3.5 w-3.5" />
                 Sumar a mi día
@@ -938,7 +1075,7 @@ function PantryResultPanel({
             </div>
 
             <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
-              <div className="rounded-2xl border border-white/10 bg-slate-950/70 p-3.5">
+              <div className="rounded-2xl border border-white/10 bg-slate-950/70 p-4">
                 <p className="mb-2 text-xs font-bold uppercase tracking-wider text-slate-400">
                   Ingredientes
                 </p>
@@ -948,7 +1085,7 @@ function PantryResultPanel({
                   ))}
                 </ul>
               </div>
-              <div className="rounded-2xl border border-white/10 bg-slate-950/70 p-3.5">
+              <div className="rounded-2xl border border-white/10 bg-slate-950/70 p-4">
                 <p className="mb-2 text-xs font-bold uppercase tracking-wider text-slate-400">
                   Preparación rápida
                 </p>
@@ -962,9 +1099,9 @@ function PantryResultPanel({
               </div>
             </div>
 
-            <p className="mt-3 text-xs text-emerald-300">
-              💡 {recipe.fitBenefit}
-            </p>
+            <blockquote className="mt-4 border-l-2 border-emerald-400 pl-3.5 text-xs text-emerald-200">
+              {recipe.fitBenefit}
+            </blockquote>
           </div>
         ))}
       </div>

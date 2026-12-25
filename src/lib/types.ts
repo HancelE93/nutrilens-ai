@@ -72,6 +72,7 @@ export interface ScanHistoryItem {
   title: string;
   verdict?: VerdictLevel;
   fitScore?: number;
+  previewUrl?: string;
   macros?: { calories: number; proteinGrams: number };
   response: AnalyzeResponse;
 }
