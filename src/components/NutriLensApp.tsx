@@ -91,6 +91,7 @@ export default function NutriLensApp() {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const cameraInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     try {
@@ -348,7 +349,7 @@ export default function NutriLensApp() {
         }
       }, 60);
     } catch {
-      fileInputRef.current?.click();
+      cameraInputRef.current?.click();
     }
   }
 
@@ -695,6 +696,16 @@ export default function NutriLensApp() {
                 </div>
                 <input
                   ref={fileInputRef}
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={(e) => {
+                    handleFileChange(e.target.files?.[0]);
+                    e.target.value = '';
+                  }}
+                />
+                <input
+                  ref={cameraInputRef}
                   type="file"
                   accept="image/*"
                   capture="environment"
