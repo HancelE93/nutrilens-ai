@@ -937,6 +937,7 @@ function FitProfileEditor({
   onUpdateProfile: (next: FitProfile) => void;
 }) {
   const [showCalc, setShowCalc] = useState(false);
+  const [calcFeedback, setCalcFeedback] = useState<string | null>(null);
   const [weightKg, setWeightKg] = useState(72);
   const [heightCm, setHeightCm] = useState(174);
   const [age, setAge] = useState(26);
@@ -958,36 +959,42 @@ function FitProfileEditor({
       dailyCalorieTarget: calories,
       dailyProteinTarget: protein,
     });
-    setShowCalc(false);
+    setCalcFeedback(`✓ Metas actualizadas: ${calories} kcal • ${protein}g proteína`);
+    setTimeout(() => setCalcFeedback(null), 3000);
   }
 
   return (
-    <div className="space-y-4">
-      <div className="grid grid-cols-2 gap-2">
-        {GOALS.map((g) => {
-          const active = profile.goal === g.id;
-          return (
-            <button
-              key={g.id}
-              type="button"
-              onClick={() => onSelectGoal(g.id)}
-              className={`rounded-xl border px-3 py-2 text-left text-xs font-semibold transition ${
-                active
-                  ? 'border-emerald-400/60 bg-emerald-500/15 text-white shadow-sm shadow-emerald-500/10'
-                  : 'border-white/10 bg-slate-950/60 text-slate-300 hover:border-white/20'
-              }`}
-            >
-              <div>{g.label}</div>
-              <div className="mt-0.5 text-[10px] font-normal text-slate-400 tabular-nums">
-                Base: {g.kcal} kcal • {g.protein}g
-              </div>
-            </button>
-          );
-        })}
+    <div className="space-y-5">
+      <div>
+        <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+          Objetivo
+        </p>
+        <div className="grid grid-cols-2 gap-2.5">
+          {GOALS.map((g) => {
+            const active = profile.goal === g.id;
+            return (
+              <button
+                key={g.id}
+                type="button"
+                onClick={() => onSelectGoal(g.id)}
+                className={`rounded-xl border px-3 py-2.5 text-left text-xs font-semibold transition ${
+                  active
+                    ? 'border-emerald-400/60 bg-emerald-500/15 text-white shadow-sm shadow-emerald-500/10'
+                    : 'border-white/10 bg-slate-950/60 text-slate-300 hover:border-white/20'
+                }`}
+              >
+                <div>{g.label}</div>
+                <div className="mt-0.5 text-[10px] font-normal text-slate-400 tabular-nums">
+                  Base: {g.kcal} kcal • {g.protein}g
+                </div>
+              </button>
+            );
+          })}
+        </div>
       </div>
 
-      {/* Editable Daily Targets + Body Calculator Toggle */}
-      <div className="rounded-2xl border border-white/10 bg-slate-950/60 p-3 space-y-2.5">
+      {/* Editable Daily Targets + Collapsible Goal Calculator */}
+      <div className="space-y-3 border-t border-white/10 pt-4">
         <div className="flex items-center justify-between gap-2">
           <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
             Metas diarias
@@ -995,15 +1002,20 @@ function FitProfileEditor({
           <button
             type="button"
             onClick={() => setShowCalc((v) => !v)}
-            className="text-[11px] font-semibold text-emerald-400 hover:text-emerald-300"
+            className="inline-flex items-center gap-1 text-[11px] font-semibold text-cyan-300 transition hover:text-cyan-200"
           >
-            {showCalc ? 'Cerrar calculadora' : 'Calcular por mi peso'}
+            <span>Calculadora de metas</span>
+            <ChevronDown
+              className={`h-3.5 w-3.5 transition-transform ${
+                showCalc ? 'rotate-180' : ''
+              }`}
+            />
           </button>
         </div>
 
-        <div className="grid grid-cols-2 gap-2">
+        <div className="grid grid-cols-2 gap-3">
           <label className="block">
-            <span className="text-[10px] text-slate-400">Calorías (kcal)</span>
+            <span className="text-[11px] text-slate-400">Calorías (kcal)</span>
             <input
               type="number"
               min={800}
@@ -1016,11 +1028,11 @@ function FitProfileEditor({
                   dailyCalorieTarget: Math.max(800, Number(e.target.value) || 1950),
                 })
               }
-              className="mt-1 w-full rounded-lg border border-white/10 bg-slate-900 px-2.5 py-1.5 font-mono text-xs text-white tabular-nums outline-none focus:border-emerald-500"
+              className="mt-1.5 w-full rounded-xl border border-white/10 bg-slate-950/80 px-3 py-2 font-mono text-xs text-white tabular-nums outline-none focus:border-emerald-500"
             />
           </label>
           <label className="block">
-            <span className="text-[10px] text-slate-400">Proteína (g)</span>
+            <span className="text-[11px] text-slate-400">Proteína (g)</span>
             <input
               type="number"
               min={30}
@@ -1033,14 +1045,14 @@ function FitProfileEditor({
                   dailyProteinTarget: Math.max(30, Number(e.target.value) || 120),
                 })
               }
-              className="mt-1 w-full rounded-lg border border-white/10 bg-slate-900 px-2.5 py-1.5 font-mono text-xs text-white tabular-nums outline-none focus:border-emerald-500"
+              className="mt-1.5 w-full rounded-xl border border-white/10 bg-slate-950/80 px-3 py-2 font-mono text-xs text-white tabular-nums outline-none focus:border-emerald-500"
             />
           </label>
         </div>
 
         {showCalc && (
-          <div className="space-y-2 border-t border-white/10 pt-2.5">
-            <div className="grid grid-cols-3 gap-2">
+          <div className="space-y-3 rounded-2xl bg-slate-950/70 p-3.5">
+            <div className="grid grid-cols-3 gap-2.5">
               <label className="block">
                 <span className="text-[10px] text-slate-400">Peso (kg)</span>
                 <input
@@ -1049,7 +1061,7 @@ function FitProfileEditor({
                   max={250}
                   value={weightKg}
                   onChange={(e) => setWeightKg(Number(e.target.value) || 70)}
-                  className="mt-1 w-full rounded-lg border border-white/10 bg-slate-900 px-2 py-1 text-xs text-white tabular-nums"
+                  className="mt-1 w-full rounded-lg border border-white/10 bg-slate-900 px-2.5 py-1.5 text-xs text-white tabular-nums"
                 />
               </label>
               <label className="block">
@@ -1060,7 +1072,7 @@ function FitProfileEditor({
                   max={230}
                   value={heightCm}
                   onChange={(e) => setHeightCm(Number(e.target.value) || 170)}
-                  className="mt-1 w-full rounded-lg border border-white/10 bg-slate-900 px-2 py-1 text-xs text-white tabular-nums"
+                  className="mt-1 w-full rounded-lg border border-white/10 bg-slate-900 px-2.5 py-1.5 text-xs text-white tabular-nums"
                 />
               </label>
               <label className="block">
@@ -1071,37 +1083,47 @@ function FitProfileEditor({
                   max={99}
                   value={age}
                   onChange={(e) => setAge(Number(e.target.value) || 25)}
-                  className="mt-1 w-full rounded-lg border border-white/10 bg-slate-900 px-2 py-1 text-xs text-white tabular-nums"
+                  className="mt-1 w-full rounded-lg border border-white/10 bg-slate-900 px-2.5 py-1.5 text-xs text-white tabular-nums"
                 />
               </label>
             </div>
-            <div className="flex items-center gap-2">
+
+            <label className="block">
+              <span className="text-[10px] text-slate-400">Nivel de actividad</span>
               <select
                 value={activityFactor}
                 onChange={(e) => setActivityFactor(Number(e.target.value))}
-                className="flex-1 rounded-lg border border-white/10 bg-slate-900 px-2 py-1.5 text-xs text-white"
+                className="mt-1 w-full rounded-lg border border-white/10 bg-slate-900 px-2.5 py-2 text-xs text-white"
               >
                 <option value={1.2}>Sedentario (poco ejercicio)</option>
                 <option value={1.55}>Activo (entreno 3–4 días/sem)</option>
                 <option value={1.725}>Atleta (entreno 5–6 días/sem)</option>
               </select>
+            </label>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
               <button
                 type="button"
                 onClick={calculateFromBody}
-                className="rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-bold text-slate-950"
+                className="rounded-xl border border-cyan-500/40 bg-cyan-500/10 px-3.5 py-2 text-xs font-semibold text-cyan-200 transition hover:bg-cyan-500/20"
               >
-                Aplicar
+                Calcular metas
               </button>
+              {calcFeedback && (
+                <span className="text-[11px] font-medium text-emerald-300 tabular-nums">
+                  {calcFeedback}
+                </span>
+              )}
             </div>
           </div>
         )}
       </div>
 
-      <div>
-        <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+      <div className="border-t border-white/10 pt-4">
+        <p className="mb-2.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
           Reglas &amp; Restricciones
         </p>
-        <div className="flex flex-wrap gap-1.5">
+        <div className="flex flex-wrap gap-2">
           {RESTRICTION_OPTIONS.map((item) => {
             const active = profile.restrictions.includes(item);
             return (
@@ -1109,7 +1131,7 @@ function FitProfileEditor({
                 key={item}
                 type="button"
                 onClick={() => onToggleRestriction(item)}
-                className={`rounded-full border px-3 py-1 text-xs font-medium transition ${
+                className={`rounded-full border px-3 py-1.5 text-xs font-medium transition ${
                   active
                     ? 'border-cyan-400/50 bg-cyan-500/15 text-cyan-200'
                     : 'border-white/10 bg-slate-950/60 text-slate-400 hover:text-slate-200'
@@ -1123,7 +1145,7 @@ function FitProfileEditor({
         </div>
       </div>
 
-      <div>
+      <div className="border-t border-white/10 pt-4">
         <label className="block">
           <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
             Alergias o ingredientes a evitar
@@ -1135,7 +1157,7 @@ function FitProfileEditor({
               onUpdateProfile({ ...profile, customAvoidances: e.target.value })
             }
             placeholder="Ej. maní, mariscos, soya, aspartamo..."
-            className="mt-1.5 w-full rounded-xl border border-white/10 bg-slate-950/80 px-3 py-2 text-xs text-white placeholder-slate-500 outline-none focus:border-emerald-500"
+            className="mt-2 w-full rounded-xl border border-white/10 bg-slate-950/80 px-3 py-2.5 text-xs text-white placeholder-slate-500 outline-none focus:border-emerald-500"
           />
         </label>
       </div>
