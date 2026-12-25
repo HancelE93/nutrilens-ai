@@ -1,0 +1,191 @@
+import https from 'node:https';
+import {
+  FitProfile,
+  LabelAnalysisResult,
+  PantryAnalysisResult,
+  ScanMode,
+} from './types';
+
+function postJsonIpv4(
+  urlString: string,
+  payload: unknown,
+  timeoutMs = 22000
+): Promise<{ status: number; body: string }> {
+  return new Promise((resolve, reject) => {
+    const url = new URL(urlString);
+    const data = JSON.stringify(payload);
+    const req = https.request(
+      {
+        hostname: url.hostname,
+        port: 443,
+        path: `${url.pathname}${url.search}`,
+        method: 'POST',
+        family: 4,
+        timeout: timeoutMs,
+        headers: {
+          'Content-Type': 'application/json',
+          'Content-Length': Buffer.byteLength(data),
+        },
+      },
+      (res) => {
+        const chunks: Buffer[] = [];
+        res.on('data', (chunk: Buffer) => chunks.push(chunk));
+        res.on('end', () => {
+          resolve({
+            status: res.statusCode ?? 500,
+            body: Buffer.concat(chunks).toString('utf-8'),
+          });
+        });
+      }
+    );
+
+    req.on('timeout', () => {
+      req.destroy(new Error('Tiempo de espera agotado al conectar con Gemini Vision.'));
+    });
+    req.on('error', reject);
+    req.write(data);
+    req.end();
+  });
+}
+
+function extractBase64Parts(dataUrl: string): {
+  mimeType: string;
+  base64Data: string;
+} {
+  const match = dataUrl.match(/^data:([^;]+);base64,(.+)$/);
+  if (!match) {
+    throw new Error('Formato de imagen inválido. Sube JPG, PNG o WEBP.');
+  }
+  return {
+    mimeType: match[1],
+    base64Data: match[2],
+  };
+}
+
+function goalDescription(goal: FitProfile['goal']): string {
+  switch (goal) {
+    case 'cut':
+      return 'Definición / pérdida de grasa (prioriza alta proteína, bajas calorías y mínimo azúcar)';
+    case 'bulk':
+      return 'Volumen limpio (prioriza buena proteína y carbohidratos complejos sin ultraprocesados)';
+    case 'maintain':
+      return 'Mantenimiento y equilibrio nutricional';
+    case 'wellness':
+      return 'Salud general e ingredientes naturales';
+  }
+}
+
+export async function analyzeImageWithGemini(
+  scanMode: ScanMode,
+  imageDataUrl: string,
+  profile: FitProfile
+): Promise<LabelAnalysisResult | PantryAnalysisResult> {
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) {
+    throw new Error('GEMINI_API_KEY is not configured.');
+  }
+
+  const { mimeType, base64Data } = extractBase64Parts(imageDataUrl);
+  const restrictionsText =
+    profile.restrictions.length > 0
+      ? profile.restrictions.join(', ')
+      : 'Ninguna restricción específica';
+
+  const prompt =
+    scanMode === 'label'
+      ? `Eres NutriLens AI, un nutricionista deportivo experto en lectura de etiquetas.
+Analiza la imagen de la etiqueta nutricional / lista de ingredientes considerando este perfil del usuario:
+- Objetivo Fit: ${goalDescription(profile.goal)}
+- Restricciones: ${restrictionsText}
+
+Responde ÚNICAMENTE con un objeto JSON válido (sin markdown ni texto extra) con esta estructura exacta:
+{
+  "productName": "string",
+  "brandOrType": "string",
+  "fitScore": number (0 a 100),
+  "verdict": "apto" | "moderar" | "evitar",
+  "verdictSummary": "string (máx 2 frases claras)",
+  "macros": {
+    "servingSize": "string",
+    "calories": number,
+    "proteinGrams": number,
+    "carbsGrams": number,
+    "sugarGrams": number,
+    "fatGrams": number,
+    "sodiumMg": number
+  },
+  "alerts": [
+    { "ingredient": "string", "severity": "high" | "medium", "reason": "string" }
+  ],
+  "positives": ["string"],
+  "fitRecommendation": "string"
+}`
+      : `Eres NutriLens SmartPantry, un chef y nutricionista deportivo.
+Identifica todos los alimentos o ingredientes visibles en esta foto y propón 3 recetas saludables y prácticas adaptadas a este perfil:
+- Objetivo Fit: ${goalDescription(profile.goal)}
+- Restricciones: ${restrictionsText}
+
+Responde ÚNICAMENTE con un objeto JSON válido (sin markdown ni texto extra) con esta estructura exacta:
+{
+  "detectedIngredients": ["string"],
+  "summary": "string",
+  "recipes": [
+    {
+      "title": "string",
+      "prepMinutes": number,
+      "difficulty": "Fácil" | "Media",
+      "calories": number,
+      "proteinGrams": number,
+      "carbsGrams": number,
+      "fatGrams": number,
+      "ingredients": ["string"],
+      "steps": ["string"],
+      "fitBenefit": "string"
+    }
+  ]
+}`;
+
+  const res = await postJsonIpv4(
+    `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(apiKey)}`,
+    {
+      contents: [
+        {
+          role: 'user',
+          parts: [
+            { text: prompt },
+            {
+              inline_data: {
+                mime_type: mimeType,
+                data: base64Data,
+              },
+            },
+          ],
+        },
+      ],
+      generationConfig: {
+        temperature: 0.2,
+        responseMimeType: 'application/json',
+      },
+    }
+  );
+
+  if (res.status < 200 || res.status >= 300) {
+    throw new Error(`Gemini Vision error (${res.status}): ${res.body}`);
+  }
+
+  const data = JSON.parse(res.body) as {
+    candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+  };
+  const raw = data.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+  if (!raw) {
+    throw new Error('Gemini Vision no devolvió contenido analizable.');
+  }
+
+  const cleaned = raw
+    .replace(/^```json\s*/i, '')
+    .replace(/^```\s*/i, '')
+    .replace(/```$/i, '')
+    .trim();
+
+  return JSON.parse(cleaned) as LabelAnalysisResult | PantryAnalysisResult;
+}
