@@ -83,6 +83,7 @@ export default function NutriLensApp() {
   const [geminiReady, setGeminiReady] = useState(false);
   const [dailyMacros, setDailyMacros] = useState({ calories: 0, protein: 0 });
   const [history, setHistory] = useState<ScanHistoryItem[]>([]);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
 
   // Live Camera state
@@ -177,6 +178,8 @@ export default function NutriLensApp() {
     };
     setDailyMacros(updated);
     localStorage.setItem(DAILY_KEY, JSON.stringify(updated));
+    setToastMessage(`✓ +${Math.round(calories)} kcal • +${proteinGrams}g proteína sumados`);
+    setTimeout(() => setToastMessage(null), 2600);
   }
 
   function resetDayMacros() {
@@ -499,10 +502,10 @@ export default function NutriLensApp() {
       </header>
 
       {/* Main Content */}
-      <main className="mx-auto grid w-full max-w-[1440px] flex-1 grid-cols-1 gap-6 px-4 pt-4 pb-24 sm:px-8 lg:grid-cols-[430px_1fr] lg:pt-6 lg:pb-12">
-        {/* Left Column (Scan Tab on mobile, always visible on lg+) */}
+      <main className="mx-auto grid w-full max-w-[1440px] flex-1 grid-cols-1 gap-6 px-4 pt-4 pb-24 sm:px-8 md:grid-cols-[370px_1fr] md:pt-6 md:pb-12 lg:grid-cols-[430px_1fr]">
+        {/* Left Column (Scan Tab on mobile, always visible on md+) */}
         <aside
-          className={`flex-col gap-4 lg:flex ${
+          className={`flex-col gap-4 md:flex ${
             mobileTab === 'scan' ? 'flex' : 'hidden'
           }`}
         >
@@ -510,7 +513,7 @@ export default function NutriLensApp() {
           <button
             type="button"
             onClick={() => setProfileModalOpen(true)}
-            className="flex items-center justify-between gap-3 rounded-2xl border border-emerald-500/30 bg-slate-900/75 px-4 py-3 text-left transition hover:border-emerald-400/50 lg:hidden"
+            className="flex items-center justify-between gap-3 rounded-2xl border border-emerald-500/30 bg-slate-900/75 px-4 py-3 text-left transition hover:border-emerald-400/50 md:hidden"
           >
             <div className="min-w-0">
               <div className="flex items-center gap-2 text-xs font-bold text-emerald-300">
@@ -529,7 +532,7 @@ export default function NutriLensApp() {
           </button>
 
           {/* Desktop Full Fit Profile Card */}
-          <section className="hidden rounded-3xl border border-white/10 bg-slate-900/65 p-5 backdrop-blur-xl lg:block">
+          <section className="hidden rounded-3xl border border-white/10 bg-slate-900/65 p-5 backdrop-blur-xl md:block">
             <div className="mb-3 flex items-center justify-between">
               <h2 className="font-display text-sm font-bold uppercase tracking-wider text-emerald-300">
                 1. Tu Perfil Fit
@@ -651,12 +654,17 @@ export default function NutriLensApp() {
               </div>
             ) : (
               <div className="overflow-hidden rounded-2xl border border-white/10 bg-slate-950/90">
-                <div className="relative aspect-[16/10] w-full bg-slate-950 p-2">
+                <div className="flex items-center justify-between border-b border-white/10 bg-slate-900/70 px-3.5 py-2">
+                  <span className="text-[11px] font-medium text-slate-400">
+                    Vista previa
+                  </span>
                   {isSamplePreview && (
-                    <span className="absolute top-3 left-3 z-10 rounded-full border border-white/15 bg-slate-900/90 px-2.5 py-0.5 font-mono text-[10px] font-medium text-slate-300 backdrop-blur">
+                    <span className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 font-mono text-[10px] font-medium text-emerald-300">
                       Ejemplo demo
                     </span>
                   )}
+                </div>
+                <div className="aspect-[16/10] w-full bg-slate-950 p-2.5">
                   <img
                     src={previewUrl}
                     alt="Vista previa del alimento o etiqueta"
@@ -739,9 +747,9 @@ export default function NutriLensApp() {
         </aside>
 
         {/* Right Column: Result + History */}
-        <section className="flex flex-col gap-5">
-          {/* Result Area (visible on mobileTab === 'result' or always on lg+) */}
-          <div className={`lg:block ${mobileTab === 'result' ? 'block' : 'hidden'}`}>
+        <section className="flex min-w-0 flex-col gap-5">
+          {/* Result Area (visible on mobileTab === 'result' or always on md+) */}
+          <div className={`md:block ${mobileTab === 'result' ? 'block' : 'hidden'}`}>
             {loading ? (
               <div className="flex min-h-[380px] flex-col items-center justify-center rounded-3xl border border-white/10 bg-slate-900/65 p-8 text-center backdrop-blur-xl">
                 <Sparkles className="h-10 w-10 animate-pulse text-emerald-400" />
@@ -772,9 +780,9 @@ export default function NutriLensApp() {
             ) : null}
           </div>
 
-          {/* History Area (visible on mobileTab === 'history' or always on lg+) */}
+          {/* History Area (visible on mobileTab === 'history' or always on md+) */}
           <div
-            className={`lg:block ${
+            className={`md:block ${
               mobileTab === 'history' ? 'block' : 'hidden'
             }`}
           >
@@ -857,10 +865,17 @@ export default function NutriLensApp() {
         </section>
       </main>
 
+      {/* Floating Toast Feedback */}
+      {toastMessage && (
+        <div className="fixed bottom-20 left-1/2 z-40 -translate-x-1/2 rounded-full border border-emerald-500/40 bg-slate-900/95 px-4 py-2 text-xs font-semibold text-emerald-300 shadow-xl backdrop-blur-md md:bottom-6">
+          {toastMessage}
+        </div>
+      )}
+
       {/* Mobile Bottom 3-Tab Navigation */}
       <nav
         aria-label="Navegación principal móvil"
-        className="fixed inset-x-0 bottom-0 z-30 border-t border-white/10 bg-[#060a11]/95 px-4 py-2 backdrop-blur-xl lg:hidden"
+        className="fixed inset-x-0 bottom-0 z-30 border-t border-white/10 bg-[#060a11]/95 px-4 py-2 backdrop-blur-xl md:hidden"
       >
         <div className="mx-auto grid max-w-md grid-cols-3 gap-2">
           <button
@@ -906,7 +921,7 @@ export default function NutriLensApp() {
 
       {/* Mobile Profile & Rules Modal */}
       {profileModalOpen && (
-        <div className="fixed inset-0 z-40 flex items-end justify-center bg-black/70 p-4 backdrop-blur-sm sm:items-center lg:hidden">
+        <div className="fixed inset-0 z-40 flex items-end justify-center bg-black/70 p-4 backdrop-blur-sm sm:items-center md:hidden">
           <div className="w-full max-w-md rounded-3xl border border-white/15 bg-slate-900 p-5 shadow-2xl">
             <div className="mb-4 flex items-center justify-between">
               <h2 className="font-display text-base font-bold text-white">
@@ -1107,14 +1122,14 @@ function LabelResultPanel({
     <div className="space-y-4">
       {/* Hero Verdict Card */}
       <div className="rounded-3xl border border-white/10 bg-slate-900/70 p-5 sm:p-7 backdrop-blur-xl">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="min-w-0 flex-1 space-y-2">
+        <div className="flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
+          <div className="w-full min-w-0 flex-1 space-y-2">
             <span
               className={`inline-block rounded-full border px-3 py-1 font-mono text-[11px] font-bold ${style.border}`}
             >
               {style.label}
             </span>
-            <h1 className="font-display text-xl font-bold tracking-tight text-white sm:text-3xl">
+            <h1 className="font-display text-2xl font-bold tracking-tight text-white sm:text-3xl">
               {data.productName}
             </h1>
             <p className="text-xs text-slate-400 tabular-nums">
@@ -1126,7 +1141,7 @@ function LabelResultPanel({
           </div>
 
           {/* Score Ring + Add Button */}
-          <div className="flex items-center gap-3 sm:flex-col sm:items-center">
+          <div className="flex w-full items-center justify-between gap-4 border-t border-white/10 pt-4 sm:w-auto sm:shrink-0 sm:flex-col sm:items-center sm:border-t-0 sm:pt-0">
             <div
               className={`flex h-20 w-20 sm:h-24 sm:w-24 flex-col items-center justify-center rounded-full border-4 ${style.ring}`}
             >
@@ -1143,7 +1158,7 @@ function LabelResultPanel({
                 onAddToDay();
                 setAdded(true);
               }}
-              className={`inline-flex items-center gap-1 rounded-xl px-3.5 py-2 text-xs font-bold transition ${
+              className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2.5 text-xs font-bold transition ${
                 added
                   ? 'border border-emerald-500/40 bg-emerald-500/20 text-emerald-300'
                   : 'bg-emerald-500 text-slate-950 hover:bg-emerald-400'
@@ -1163,7 +1178,7 @@ function LabelResultPanel({
         </div>
 
         {/* Mobile Segmented Sub-Tabs for Compactness */}
-        <div className="mt-5 grid grid-cols-3 gap-1 rounded-xl border border-white/10 bg-slate-950/80 p-1 lg:hidden">
+        <div className="mt-5 grid grid-cols-3 gap-1 rounded-xl border border-white/10 bg-slate-950/80 p-1 md:hidden">
           <button
             type="button"
             onClick={() => setOpenSection('macros')}
@@ -1199,9 +1214,9 @@ function LabelResultPanel({
           </button>
         </div>
 
-        {/* Macros Grid (always visible on lg+, or when openSection === 'macros' on mobile) */}
+        {/* Macros Grid (always visible on md+, or when openSection === 'macros' on mobile) */}
         <div
-          className={`mt-5 grid-cols-2 gap-3 border-t border-white/10 pt-5 sm:grid-cols-3 lg:mt-7 lg:grid lg:grid-cols-6 lg:gap-3.5 lg:pt-6 ${
+          className={`mt-5 grid-cols-2 gap-3 border-t border-white/10 pt-5 sm:grid-cols-3 md:mt-7 md:grid lg:grid-cols-6 lg:gap-3.5 lg:pt-6 ${
             openSection === 'macros' ? 'grid' : 'hidden'
           }`}
         >
@@ -1222,9 +1237,9 @@ function LabelResultPanel({
       </div>
 
       {/* Alerts & Editorial Coach Fit */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         <div
-          className={`rounded-3xl border border-white/10 bg-slate-900/65 p-5 sm:p-6 backdrop-blur-xl lg:block ${
+          className={`rounded-3xl border border-white/10 bg-slate-900/65 p-5 sm:p-6 backdrop-blur-xl md:block ${
             openSection === 'alerts' ? 'block' : 'hidden'
           }`}
         >
@@ -1252,7 +1267,7 @@ function LabelResultPanel({
         </div>
 
         <div
-          className={`rounded-3xl border border-white/10 bg-slate-900/65 p-5 sm:p-6 backdrop-blur-xl lg:block ${
+          className={`rounded-3xl border border-white/10 bg-slate-900/65 p-5 sm:p-6 backdrop-blur-xl md:block ${
             openSection === 'coach' ? 'block' : 'hidden'
           }`}
         >
