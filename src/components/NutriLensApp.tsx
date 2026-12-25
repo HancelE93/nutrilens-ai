@@ -15,10 +15,8 @@ import {
   Droplets,
   Flame,
   History,
-  Home,
   Image as ImageIcon,
   Moon,
-  MoreHorizontal,
   Plus,
   RotateCcw,
   ScanLine,
@@ -47,7 +45,7 @@ const DAILY_KEY = 'nutrilens_daily_macros_v1';
 const HISTORY_KEY = 'nutrilens_history_v1';
 const THEME_KEY = 'nutrilens_theme_v1';
 
-type MobileTab = 'home' | 'history';
+type MobileTab = 'scan' | 'progress' | 'history';
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -82,11 +80,10 @@ const DEFAULT_PROFILE: FitProfile = {
 export default function NutriLensApp() {
   const [profile, setProfile] = useState<FitProfile>(DEFAULT_PROFILE);
   const [scanMode, setScanMode] = useState<ScanMode>('label');
-  const [mobileTab, setMobileTab] = useState<MobileTab>('home');
+  const [mobileTab, setMobileTab] = useState<MobileTab>('scan');
   const [profileModalOpen, setProfileModalOpen] = useState(false);
   const [detailModalOpen, setDetailModalOpen] = useState(false);
-  const [moreModalOpen, setMoreModalOpen] = useState(false);
-  const [showInstallGuide, setShowInstallGuide] = useState(false);
+  const [settingsModalOpen, setSettingsModalOpen] = useState(false);
   const [theme, setTheme] = useState<'dark' | 'light'>('dark');
 
   const [previewUrl, setPreviewUrl] = useState<string>(SAMPLE_PRESETS[0].previewSvg);
@@ -393,7 +390,7 @@ export default function NutriLensApp() {
 
   async function openCamera() {
     setError(null);
-    setMobileTab('home');
+    setMobileTab('scan');
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
         video: { facingMode: 'environment' },
@@ -479,30 +476,41 @@ export default function NutriLensApp() {
           </div>
 
           <div className="flex items-center gap-2">
+            {installPrompt && (
+              <button
+                type="button"
+                onClick={() => void triggerInstallPwa()}
+                className="nl-cta-green inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-bold transition sm:px-4 sm:py-2"
+              >
+                <Download className="h-3.5 w-3.5" />
+                <span>Instalar App</span>
+              </button>
+            )}
+
             <button
               type="button"
               onClick={toggleTheme}
               aria-label={theme === 'dark' ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
-              className="nl-card-inner inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold text-slate-200 transition hover:border-green-500/50"
+              className="nl-card-inner hidden items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold text-slate-200 transition hover:border-green-500/50 md:inline-flex"
             >
               {theme === 'dark' ? (
                 <>
                   <Sun className="h-3.5 w-3.5 text-amber-300" />
-                  <span className="hidden sm:inline">Claro</span>
+                  <span>Claro</span>
                 </>
               ) : (
                 <>
                   <Moon className="h-3.5 w-3.5 text-emerald-700" />
-                  <span className="hidden sm:inline">Oscuro</span>
+                  <span>Oscuro</span>
                 </>
               )}
             </button>
 
             <button
               type="button"
-              onClick={() => setProfileModalOpen(true)}
-              aria-label="Configurar perfil y reglas Fit"
-              className="nl-card-inner inline-flex h-9 w-9 items-center justify-center rounded-full text-slate-200 transition hover:border-green-500/50"
+              onClick={() => setSettingsModalOpen(true)}
+              aria-label="Abrir ajustes"
+              className="nl-card-inner hidden h-9 w-9 items-center justify-center rounded-full text-slate-200 transition hover:border-green-500/50 md:inline-flex"
             >
               <Settings className="h-4.5 w-4.5" />
             </button>
@@ -513,10 +521,10 @@ export default function NutriLensApp() {
       {/* Main Content */}
       <main className="mx-auto w-full max-w-[1320px] flex-1 px-4 pt-4 pb-28 sm:px-8 md:pb-12">
         <div className="grid grid-cols-1 gap-5 md:grid-cols-[420px_1fr] lg:grid-cols-[450px_1fr]">
-          {/* LEFT COLUMN (Visible in mobile 'home' tab and always on md+) */}
+          {/* LEFT COLUMN (Visible in mobile 'scan' tab and always on md+) */}
           <div
             className={`flex-col gap-4 md:flex ${
-              mobileTab === 'home' ? 'flex' : 'hidden'
+              mobileTab === 'scan' ? 'flex' : 'hidden'
             }`}
           >
             {/* Greeting / Quick Profile Card */}
@@ -710,8 +718,8 @@ export default function NutriLensApp() {
 
           {/* RIGHT COLUMN */}
           <div className="flex min-w-0 flex-col gap-4">
-            {/* Compact Analysis Result Card (visible in mobile 'home' & always on md+) */}
-            <div className={`md:block ${mobileTab === 'home' ? 'block' : 'hidden'}`}>
+            {/* Compact Analysis Result Card (visible in mobile 'scan' & always on md+) */}
+            <div className={`md:block ${mobileTab === 'scan' ? 'block' : 'hidden'}`}>
               {loading ? (
                 <div className="nl-card flex min-h-[210px] flex-col items-center justify-center p-6 text-center">
                   <Sparkles className="h-8 w-8 animate-pulse text-green-400" />
@@ -873,8 +881,8 @@ export default function NutriLensApp() {
               ) : null}
             </div>
 
-            {/* "Tu progreso" Card (visible in mobile 'home' & always on md+) */}
-            <div className={`md:block ${mobileTab === 'home' ? 'block' : 'hidden'}`}>
+            {/* "Tu progreso" Card (visible in mobile 'progress' & always on md+) */}
+            <div className={`md:block ${mobileTab === 'progress' ? 'block' : 'hidden'}`}>
               <section className="nl-card p-4 sm:p-5">
                 <div className="mb-3 flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
@@ -883,29 +891,14 @@ export default function NutriLensApp() {
                       Tu progreso
                     </h2>
                   </div>
-                  <div className="flex items-center gap-3">
-                    {(dailyMacros.calories > 0 ||
-                      dailyMacros.protein > 0 ||
-                      dailyMacros.waterMl > 0) && (
-                      <button
-                        type="button"
-                        onClick={resetDayMacros}
-                        className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-400 transition hover:text-rose-300"
-                        title="Reiniciar progreso de hoy"
-                      >
-                        <RotateCcw className="h-3 w-3" />
-                        <span>Reiniciar</span>
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => setDetailModalOpen(true)}
-                      className="inline-flex items-center gap-0.5 text-xs font-semibold text-green-400 hover:underline"
-                    >
-                      <span>Ver detalle</span>
-                      <ChevronRight className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setDetailModalOpen(true)}
+                    className="inline-flex items-center gap-0.5 text-xs font-semibold text-green-400 hover:underline"
+                  >
+                    <span>Ver detalle</span>
+                    <ChevronRight className="h-3.5 w-3.5" />
+                  </button>
                 </div>
 
                 <div className="flex flex-wrap items-center justify-between gap-4">
@@ -1033,7 +1026,7 @@ export default function NutriLensApp() {
                               setPreviewUrl(item.previewUrl);
                               setIsSamplePreview(true);
                             }
-                            setMobileTab('home');
+                            setMobileTab('scan');
                           }}
                           className="nl-card-inner rounded-2xl p-3 text-left transition hover:border-green-500/50"
                         >
@@ -1082,7 +1075,7 @@ export default function NutriLensApp() {
         </div>
       )}
 
-      {/* Mobile 5-Access Bottom Navigation (Mockup Inspired) */}
+      {/* Mobile 5-Access Bottom Navigation */}
       <nav
         aria-label="Navegación inferior móvil"
         className="nl-bottom-bar fixed inset-x-0 bottom-0 z-30 border-t border-[#1F3A33] bg-[#06100E]/95 px-2 pt-1.5 pb-2 backdrop-blur-xl md:hidden"
@@ -1090,13 +1083,13 @@ export default function NutriLensApp() {
         <div className="mx-auto grid max-w-md grid-cols-5 items-end">
           <button
             type="button"
-            onClick={() => setMobileTab('home')}
+            onClick={() => setMobileTab('progress')}
             className={`flex flex-col items-center gap-0.5 py-1 text-[10px] font-semibold ${
-              mobileTab === 'home' ? 'text-green-400' : 'text-slate-400'
+              mobileTab === 'progress' ? 'text-green-400' : 'text-slate-400'
             }`}
           >
-            <Home className="h-4.5 w-4.5" />
-            <span>Inicio</span>
+            <Activity className="h-4.5 w-4.5" />
+            <span>Progreso</span>
           </button>
 
           <button
@@ -1114,9 +1107,17 @@ export default function NutriLensApp() {
           <div className="flex justify-center">
             <button
               type="button"
-              onClick={() => void openCamera()}
+              onClick={() => {
+                if (mobileTab === 'scan') {
+                  void openCamera();
+                } else {
+                  setMobileTab('scan');
+                }
+              }}
               aria-label="Escanear alimento"
-              className="-mt-5 flex h-14 w-14 items-center justify-center rounded-full border-2 border-green-400 bg-[#0A1D17] shadow-[0_0_18px_rgba(74,222,128,0.45)] transition active:scale-95"
+              className={`-mt-5 flex h-14 w-14 items-center justify-center rounded-full border-2 bg-[#0A1D17] shadow-[0_0_18px_rgba(74,222,128,0.45)] transition active:scale-95 ${
+                mobileTab === 'scan' ? 'border-green-400' : 'border-green-500/60'
+              }`}
             >
               <TwinLeafLogo className="h-7 w-7" />
             </button>
@@ -1133,11 +1134,11 @@ export default function NutriLensApp() {
 
           <button
             type="button"
-            onClick={() => setMoreModalOpen(true)}
+            onClick={() => setSettingsModalOpen(true)}
             className="flex flex-col items-center gap-0.5 py-1 text-[10px] font-semibold text-slate-400"
           >
-            <MoreHorizontal className="h-4.5 w-4.5" />
-            <span>Más</span>
+            <Settings className="h-4.5 w-4.5" />
+            <span>Ajustes</span>
           </button>
         </div>
       </nav>
@@ -1316,23 +1317,23 @@ export default function NutriLensApp() {
               onClick={() => setProfileModalOpen(false)}
               className="nl-cta-green mt-5 w-full rounded-xl py-2.5 text-xs font-bold"
             >
-              Guardar Perfil
+              Guardar
             </button>
           </div>
         </div>
       )}
 
-      {/* "Más" Quick Options Modal (Mobile) */}
-      {moreModalOpen && (
-        <div className="fixed inset-0 z-40 flex items-end justify-center bg-black/75 p-4 backdrop-blur-sm sm:items-center md:hidden">
+      {/* "Ajustes" Modal */}
+      {settingsModalOpen && (
+        <div className="fixed inset-0 z-40 flex items-end justify-center bg-black/75 p-4 backdrop-blur-sm sm:items-center">
           <div className="nl-modal-card w-full max-w-sm space-y-3 rounded-3xl border border-[#1F3A33] bg-[#0F1F1B] p-5 shadow-2xl">
             <div className="flex items-center justify-between">
               <h2 className="font-display text-base font-bold text-white">
-                Opciones
+                Ajustes
               </h2>
               <button
                 type="button"
-                onClick={() => setMoreModalOpen(false)}
+                onClick={() => setSettingsModalOpen(false)}
                 className="rounded-lg p-1.5 text-slate-400"
               >
                 <X className="h-4 w-4" />
@@ -1342,37 +1343,8 @@ export default function NutriLensApp() {
             <button
               type="button"
               onClick={() => {
-                if (installPrompt) {
-                  setMoreModalOpen(false);
-                  void triggerInstallPwa();
-                } else {
-                  setShowInstallGuide((v) => !v);
-                }
-              }}
-              className="nl-cta-green flex w-full items-center justify-center gap-2 rounded-xl py-2.5 text-xs font-bold"
-            >
-              <Download className="h-4 w-4" />
-              <span>Descargar / Instalar App</span>
-            </button>
-
-            {showInstallGuide && !installPrompt && (
-              <div className="nl-card-inner rounded-xl p-3 text-[11px] leading-relaxed text-slate-300">
-                <p>
-                  <strong>Android (Chrome):</strong> toca el menú <strong>⋮</strong>{' '}
-                  arriba a la derecha → <em>Instalar aplicación</em>.
-                </p>
-                <p className="mt-1">
-                  <strong>iPhone (Safari):</strong> toca{' '}
-                  <strong>Compartir</strong> → <em>Agregar a inicio</em>.
-                </p>
-              </div>
-            )}
-
-            <button
-              type="button"
-              onClick={() => {
                 toggleTheme();
-                setMoreModalOpen(false);
+                setSettingsModalOpen(false);
               }}
               className="nl-card-inner flex w-full items-center justify-between rounded-xl px-4 py-3 text-xs font-semibold text-white"
             >
@@ -1388,13 +1360,31 @@ export default function NutriLensApp() {
               type="button"
               onClick={() => {
                 resetDayMacros();
-                setMoreModalOpen(false);
+                setSettingsModalOpen(false);
               }}
               className="nl-card-inner flex w-full items-center justify-between rounded-xl px-4 py-3 text-xs font-semibold text-rose-300"
             >
               <span>Reiniciar progreso de hoy</span>
               <RotateCcw className="h-4 w-4" />
             </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                clearHistory();
+                setSettingsModalOpen(false);
+                showToast('Historial limpiado');
+              }}
+              className="nl-card-inner flex w-full items-center justify-between rounded-xl px-4 py-3 text-xs font-semibold text-slate-200"
+            >
+              <span>Limpiar historial de escaneos</span>
+              <Trash2 className="h-4 w-4 text-slate-400" />
+            </button>
+
+            <p className="pt-1 text-center text-[11px] leading-relaxed text-slate-400">
+              Tus datos, perfil y progreso diario se guardan únicamente de forma
+              local en tu dispositivo.
+            </p>
           </div>
         </div>
       )}
@@ -1503,6 +1493,7 @@ function FitProfileEditor({
   onUpdateProfile: (next: FitProfile) => void;
 }) {
   const [showCalc, setShowCalc] = useState(false);
+  const [showRules, setShowRules] = useState(false);
   const [calcFeedback, setCalcFeedback] = useState<string | null>(null);
   const [weightKg, setWeightKg] = useState(72);
   const [heightCm, setHeightCm] = useState(174);
@@ -1701,29 +1692,43 @@ function FitProfileEditor({
       </div>
 
       <div className="border-t border-[#1F3A33]/60 pt-4">
-        <p className="mb-2.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-          Reglas &amp; Restricciones
-        </p>
-        <div className="flex flex-wrap gap-2">
-          {RESTRICTION_OPTIONS.map((item) => {
-            const active = profile.restrictions.includes(item);
-            return (
-              <button
-                key={item}
-                type="button"
-                onClick={() => onToggleRestriction(item)}
-                className={`rounded-full border px-3 py-1.5 text-xs font-medium transition ${
-                  active
-                    ? 'nl-verdict-apto border-green-400/50 bg-green-500/15 text-green-300'
-                    : 'nl-card-inner text-slate-300'
-                }`}
-              >
-                {active ? '✓ ' : '+ '}
-                {item}
-              </button>
-            );
-          })}
-        </div>
+        <button
+          type="button"
+          onClick={() => setShowRules((v) => !v)}
+          className="flex w-full items-center justify-between gap-2 text-left"
+        >
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+            Reglas &amp; Restricciones ({profile.restrictions.length})
+          </span>
+          <ChevronDown
+            className={`h-3.5 w-3.5 text-green-400 transition-transform ${
+              showRules ? 'rotate-180' : ''
+            }`}
+          />
+        </button>
+
+        {showRules && (
+          <div className="mt-3 flex flex-wrap gap-2">
+            {RESTRICTION_OPTIONS.map((item) => {
+              const active = profile.restrictions.includes(item);
+              return (
+                <button
+                  key={item}
+                  type="button"
+                  onClick={() => onToggleRestriction(item)}
+                  className={`rounded-full border px-3 py-1.5 text-xs font-medium transition ${
+                    active
+                      ? 'nl-verdict-apto border-green-400/50 bg-green-500/15 text-green-300'
+                      : 'nl-card-inner text-slate-300'
+                  }`}
+                >
+                  {active ? '✓ ' : '+ '}
+                  {item}
+                </button>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       <div className="border-t border-[#1F3A33]/60 pt-4">
