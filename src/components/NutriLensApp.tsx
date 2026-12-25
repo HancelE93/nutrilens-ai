@@ -1313,27 +1313,32 @@ function LabelResultPanel({
             </div>
 
             <div className="flex flex-col items-end gap-2 sm:items-center">
-              <div
-                className="inline-flex items-center gap-1 rounded-xl border border-white/10 bg-slate-950/80 p-1"
-                aria-label="Multiplicador de porción"
-              >
-                {PORTION_MULTIPLIERS.map((m) => (
-                  <button
-                    key={m}
-                    type="button"
-                    onClick={() => {
-                      setMultiplier(m);
-                      setAdded(false);
-                    }}
-                    className={`rounded-lg px-2 py-1 font-mono text-[11px] font-semibold tabular-nums transition ${
-                      multiplier === m
-                        ? 'bg-emerald-500 text-slate-950'
-                        : 'text-slate-400 hover:text-white'
-                    }`}
-                  >
-                    {m}×
-                  </button>
-                ))}
+              <div className="flex items-center gap-2">
+                <span className="text-[11px] font-medium text-slate-400">
+                  Porciones:
+                </span>
+                <div
+                  className="inline-flex items-center gap-1 rounded-xl border border-white/10 bg-slate-950/80 p-1"
+                  aria-label="Multiplicador de porciones"
+                >
+                  {PORTION_MULTIPLIERS.map((m) => (
+                    <button
+                      key={m}
+                      type="button"
+                      onClick={() => {
+                        setMultiplier(m);
+                        setAdded(false);
+                      }}
+                      className={`rounded-lg px-2 py-1 font-mono text-[11px] font-semibold tabular-nums transition ${
+                        multiplier === m
+                          ? 'bg-emerald-500 text-slate-950'
+                          : 'text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      {m}×
+                    </button>
+                  ))}
+                </div>
               </div>
 
               <button
