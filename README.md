@@ -91,6 +91,16 @@ Aplicación **Web & PWA instalable** diseñada para personas fitness y conscient
       <img src="docs/screenshots/05-mobile-profile.png" alt="Perfil Fit Móvil" />
     </td>
   </tr>
+  <tr>
+    <td colspan="2" align="center">
+      <strong>🥤 Escaneo Real con Gemini Vision (Coca-Cola)</strong><br />
+      <img src="docs/screenshots/06-coca-cola-scan.jpg" alt="Escaneo Real Coca-Cola" width="55%" />
+    </td>
+    <td colspan="2" align="center">
+      <strong>🛡️ Alertas de Ingredientes &amp; Coach Fit</strong><br />
+      <img src="docs/screenshots/07-coca-cola-detail.png" alt="Detalle y Alertas Coca-Cola" width="55%" />
+    </td>
+  </tr>
 </table>
 
 ---
