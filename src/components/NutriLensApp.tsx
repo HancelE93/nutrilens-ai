@@ -763,11 +763,8 @@ export default function NutriLensApp() {
             ) : result?.scanMode === 'label' && result.labelResult ? (
               <LabelResultPanel
                 data={result.labelResult}
-                onAddToDay={() =>
-                  addMacrosToDay(
-                    result.labelResult!.macros.calories,
-                    result.labelResult!.macros.proteinGrams
-                  )
+                onAddToDay={(calories, proteinGrams) =>
+                  addMacrosToDay(calories, proteinGrams)
                 }
               />
             ) : result?.scanMode === 'pantry' && result.pantryResult ? (
@@ -1054,67 +1051,79 @@ function verdictBadgeStyle(verdict: VerdictLevel) {
   }
 }
 
+const PORTION_MULTIPLIERS = [0.5, 1, 1.5, 2] as const;
+
 function LabelResultPanel({
   data,
   onAddToDay,
 }: {
   data: NonNullable<AnalyzeResponse['labelResult']>;
-  onAddToDay: () => void;
+  onAddToDay: (calories: number, proteinGrams: number) => void;
 }) {
   const style = verdictBadgeStyle(data.verdict);
   const [added, setAdded] = useState(false);
+  const [multiplier, setMultiplier] = useState<number>(1);
   const [openSection, setOpenSection] = useState<'macros' | 'alerts' | 'coach'>('macros');
 
   useEffect(() => {
     setAdded(false);
+    setMultiplier(1);
     setOpenSection('macros');
   }, [data.productName]);
+
+  const scale = (val: number) => Math.round(val * multiplier * 10) / 10;
+  const scaledCalories = Math.round(data.macros.calories * multiplier);
+  const scaledProtein = scale(data.macros.proteinGrams);
+  const scaledCarbs = scale(data.macros.carbsGrams);
+  const scaledSugar = scale(data.macros.sugarGrams);
+  const scaledFat = scale(data.macros.fatGrams);
+  const scaledSodium = Math.round(data.macros.sodiumMg * multiplier);
 
   const macroCards = [
     {
       label: 'Calorías',
-      value: `${data.macros.calories} kcal`,
+      value: `${scaledCalories} kcal`,
       cardClass: 'border-white/10 bg-slate-950/75',
       valueClass: 'text-amber-300',
     },
     {
       label: 'Proteína',
-      value: `${data.macros.proteinGrams} g`,
+      value: `${scaledProtein} g`,
       cardClass:
-        data.macros.proteinGrams >= 15
+        scaledProtein >= 15
           ? 'border-emerald-500/35 bg-emerald-500/10'
           : 'border-white/10 bg-slate-950/75',
       valueClass: 'text-emerald-400',
     },
     {
       label: 'Carbs',
-      value: `${data.macros.carbsGrams} g`,
+      value: `${scaledCarbs} g`,
       cardClass: 'border-white/10 bg-slate-950/75',
       valueClass: 'text-cyan-300',
     },
     {
       label: 'Azúcares',
-      value: `${data.macros.sugarGrams} g`,
+      value: `${scaledSugar} g`,
       cardClass:
-        data.macros.sugarGrams > 10
+        scaledSugar > 10
           ? 'border-rose-500/40 bg-rose-500/10'
           : 'border-white/10 bg-slate-950/75',
-      valueClass: data.macros.sugarGrams > 10 ? 'text-rose-300' : 'text-slate-100',
+      valueClass: scaledSugar > 10 ? 'text-rose-300' : 'text-slate-100',
     },
     {
       label: 'Grasas',
-      value: `${data.macros.fatGrams} g`,
+      value: `${scaledFat} g`,
       cardClass: 'border-white/10 bg-slate-950/75',
       valueClass: 'text-slate-100',
     },
     {
       label: 'Sodio',
-      value: `${data.macros.sodiumMg} mg`,
+      value: `${scaledSodium} mg`,
       cardClass:
-        data.macros.sodiumMg > 350
+        scaledSodium > 350
           ? 'border-amber-500/35 bg-amber-500/10'
           : 'border-white/10 bg-slate-950/75',
-      valueClass: data.macros.sodiumMg > 350 ? 'text-amber-300' : 'text-slate-100',
+      valueClass: scaledSodium > 350 ? 'text-amber-300' : 'text-slate-100',
     },
   ];
 
@@ -1134,14 +1143,15 @@ function LabelResultPanel({
             </h1>
             <p className="text-xs text-slate-400 tabular-nums">
               {data.brandOrType} • Porción: {data.macros.servingSize}
+              {multiplier !== 1 ? ` (×${multiplier})` : ''}
             </p>
             <p className="max-w-2xl text-sm leading-relaxed text-slate-200">
               {data.verdictSummary}
             </p>
           </div>
 
-          {/* Score Ring + Add Button */}
-          <div className="flex w-full items-center justify-between gap-4 border-t border-white/10 pt-4 sm:w-auto sm:shrink-0 sm:flex-col sm:items-center sm:border-t-0 sm:pt-0">
+          {/* Score Ring + Portion Multiplier + Add Button */}
+          <div className="flex w-full flex-wrap items-center justify-between gap-3 border-t border-white/10 pt-4 sm:w-auto sm:shrink-0 sm:flex-col sm:items-center sm:border-t-0 sm:pt-0">
             <div
               className={`flex h-20 w-20 sm:h-24 sm:w-24 flex-col items-center justify-center rounded-full border-4 ${style.ring}`}
             >
@@ -1152,28 +1162,54 @@ function LabelResultPanel({
                 Fit Score
               </span>
             </div>
-            <button
-              type="button"
-              onClick={() => {
-                onAddToDay();
-                setAdded(true);
-              }}
-              className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2.5 text-xs font-bold transition ${
-                added
-                  ? 'border border-emerald-500/40 bg-emerald-500/20 text-emerald-300'
-                  : 'bg-emerald-500 text-slate-950 hover:bg-emerald-400'
-              }`}
-            >
-              {added ? (
-                <>
-                  <CheckCircle2 className="h-3.5 w-3.5" /> Sumado
-                </>
-              ) : (
-                <>
-                  <Plus className="h-3.5 w-3.5" /> Sumar a mi día
-                </>
-              )}
-            </button>
+
+            <div className="flex flex-col items-end gap-2 sm:items-center">
+              <div
+                className="inline-flex items-center gap-1 rounded-xl border border-white/10 bg-slate-950/80 p-1"
+                aria-label="Multiplicador de porción"
+              >
+                {PORTION_MULTIPLIERS.map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => {
+                      setMultiplier(m);
+                      setAdded(false);
+                    }}
+                    className={`rounded-lg px-2 py-1 font-mono text-[11px] font-semibold tabular-nums transition ${
+                      multiplier === m
+                        ? 'bg-emerald-500 text-slate-950'
+                        : 'text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    {m}×
+                  </button>
+                ))}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  onAddToDay(scaledCalories, scaledProtein);
+                  setAdded(true);
+                }}
+                className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold transition ${
+                  added
+                    ? 'border border-emerald-500/40 bg-emerald-500/20 text-emerald-300'
+                    : 'bg-emerald-500 text-slate-950 hover:bg-emerald-400'
+                }`}
+              >
+                {added ? (
+                  <>
+                    <CheckCircle2 className="h-3.5 w-3.5" /> Sumado
+                  </>
+                ) : (
+                  <>
+                    <Plus className="h-3.5 w-3.5" /> Sumar ({scaledCalories} kcal)
+                  </>
+                )}
+              </button>
+            </div>
           </div>
         </div>
 
