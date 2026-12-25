@@ -12,12 +12,14 @@ import {
   Download,
   Flame,
   History,
+  Moon,
   Plus,
   RotateCcw,
   ScanLine,
   ShieldAlert,
   SlidersHorizontal,
   Sparkles,
+  Sun,
   Trash2,
   Upload,
   Utensils,
@@ -37,6 +39,7 @@ import {
 const PROFILE_KEY = 'nutrilens_profile_v1';
 const DAILY_KEY = 'nutrilens_daily_macros_v1';
 const HISTORY_KEY = 'nutrilens_history_v1';
+const THEME_KEY = 'nutrilens_theme_v1';
 
 type MobileTab = 'scan' | 'result' | 'history';
 
@@ -85,6 +88,7 @@ export default function NutriLensApp() {
   const [history, setHistory] = useState<ScanHistoryItem[]>([]);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
+  const [theme, setTheme] = useState<'dark' | 'light'>('dark');
 
   // Live Camera state
   const [cameraOpen, setCameraOpen] = useState(false);
@@ -105,6 +109,11 @@ export default function NutriLensApp() {
 
       const savedHistory = localStorage.getItem(HISTORY_KEY);
       if (savedHistory) setHistory(JSON.parse(savedHistory) as ScanHistoryItem[]);
+
+      const savedTheme = localStorage.getItem(THEME_KEY);
+      const initialTheme = savedTheme === 'light' ? 'light' : 'dark';
+      setTheme(initialTheme);
+      document.documentElement.classList.toggle('light', initialTheme === 'light');
     } catch {
       // ignore invalid storage
     }
@@ -147,6 +156,13 @@ export default function NutriLensApp() {
     if (choice.outcome === 'accepted') {
       setInstallPrompt(null);
     }
+  }
+
+  function toggleTheme() {
+    const next = theme === 'dark' ? 'light' : 'dark';
+    setTheme(next);
+    localStorage.setItem(THEME_KEY, next);
+    document.documentElement.classList.toggle('light', next === 'light');
   }
 
   function updateProfile(next: FitProfile) {
@@ -423,19 +439,59 @@ export default function NutriLensApp() {
               </div>
             </div>
 
-            {installPrompt && (
+            <div className="flex items-center gap-2">
               <button
                 type="button"
-                onClick={() => void triggerInstallPwa()}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-500 px-3.5 py-2 text-xs font-bold text-slate-950 shadow-md shadow-emerald-500/20 transition hover:opacity-95 lg:hidden"
+                onClick={toggleTheme}
+                aria-label={theme === 'dark' ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-slate-900/80 px-2.5 py-1.5 text-[11px] font-semibold text-slate-200 transition hover:border-emerald-500/40 lg:hidden"
               >
-                <Download className="h-4 w-4" />
-                Instalar App
+                {theme === 'dark' ? (
+                  <>
+                    <Sun className="h-3.5 w-3.5 text-amber-300" />
+                    <span>Claro</span>
+                  </>
+                ) : (
+                  <>
+                    <Moon className="h-3.5 w-3.5 text-cyan-300" />
+                    <span>Oscuro</span>
+                  </>
+                )}
               </button>
-            )}
+
+              {installPrompt && (
+                <button
+                  type="button"
+                  onClick={() => void triggerInstallPwa()}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-500 px-3.5 py-2 text-xs font-bold text-slate-950 shadow-md shadow-emerald-500/20 transition hover:opacity-95 lg:hidden"
+                >
+                  <Download className="h-4 w-4" />
+                  Instalar App
+                </button>
+              )}
+            </div>
           </div>
 
           <div className="flex items-center justify-between gap-3">
+            <button
+              type="button"
+              onClick={toggleTheme}
+              aria-label={theme === 'dark' ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
+              className="hidden items-center gap-1.5 rounded-xl border border-white/10 bg-slate-900/80 px-3 py-2 text-xs font-semibold text-slate-200 transition hover:border-emerald-500/40 lg:inline-flex"
+            >
+              {theme === 'dark' ? (
+                <>
+                  <Sun className="h-3.5 w-3.5 text-amber-300" />
+                  <span>Claro</span>
+                </>
+              ) : (
+                <>
+                  <Moon className="h-3.5 w-3.5 text-cyan-300" />
+                  <span>Oscuro</span>
+                </>
+              )}
+            </button>
+
             {installPrompt && (
               <button
                 type="button"
