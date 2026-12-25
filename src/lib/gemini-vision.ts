@@ -150,32 +150,54 @@ Responde ÚNICAMENTE con un objeto JSON válido (sin markdown ni texto extra) co
   ]
 }`;
 
-  const res = await postJsonIpv4(
-    `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(apiKey)}`,
-    {
-      contents: [
-        {
-          role: 'user',
-          parts: [
-            { text: prompt },
-            {
-              inline_data: {
-                mime_type: mimeType,
-                data: base64Data,
-              },
-            },
-          ],
-        },
-      ],
-      generationConfig: {
-        temperature: 0.2,
-        responseMimeType: 'application/json',
-      },
-    }
-  );
+  const VISION_MODELS = [
+    'gemini-3.5-flash-lite',
+    'gemini-3.5-flash',
+    'gemini-3.1-flash-lite',
+  ];
 
-  if (res.status < 200 || res.status >= 300) {
-    throw new Error(`Gemini Vision error (${res.status}): ${res.body}`);
+  const payload = {
+    contents: [
+      {
+        role: 'user',
+        parts: [
+          { text: prompt },
+          {
+            inline_data: {
+              mime_type: mimeType,
+              data: base64Data,
+            },
+          },
+        ],
+      },
+    ],
+    generationConfig: {
+      temperature: 0.2,
+      responseMimeType: 'application/json',
+    },
+  };
+
+  let res: { status: number; body: string } | null = null;
+  for (const model of VISION_MODELS) {
+    res = await postJsonIpv4(
+      `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`,
+      payload
+    );
+    if (res.status >= 200 && res.status < 300) {
+      break;
+    }
+    if (res.status !== 503 && res.status !== 429) {
+      break;
+    }
+  }
+
+  if (!res || res.status < 200 || res.status >= 300) {
+    if (res?.status === 503 || res?.status === 429) {
+      throw new Error(
+        'Gemini Vision está con alta demanda temporal en este momento. Intenta escanear de nuevo en unos segundos.'
+      );
+    }
+    throw new Error(`Gemini Vision error (${res?.status ?? 500}): ${res?.body ?? ''}`);
   }
 
   const data = JSON.parse(res.body) as {
