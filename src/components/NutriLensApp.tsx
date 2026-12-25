@@ -4,6 +4,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   Activity,
   AlertTriangle,
+  ArrowLeftRight,
   BarChart2,
   Camera,
   CheckCircle2,
@@ -16,6 +17,7 @@ import {
   Flame,
   History,
   Image as ImageIcon,
+  Minus,
   Moon,
   Plus,
   RotateCcw,
@@ -29,6 +31,7 @@ import {
   Utensils,
   X,
 } from 'lucide-react';
+import { calculateBodyTargets, compareLabelProducts } from '@/lib/fit-calc';
 import { SAMPLE_PRESETS, SampleScanPreset } from '@/lib/sample-scans';
 import {
   AnalyzeResponse,
@@ -101,6 +104,8 @@ export default function NutriLensApp() {
   const [multiplier, setMultiplier] = useState<number>(1);
   const [addedToDay, setAddedToDay] = useState(false);
   const [history, setHistory] = useState<ScanHistoryItem[]>([]);
+  const [compareMode, setCompareMode] = useState(false);
+  const [compareIds, setCompareIds] = useState<string[]>([]);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
 
@@ -225,14 +230,19 @@ export default function NutriLensApp() {
     showToast(`✓ +${Math.round(calories)} kcal • +${proteinGrams}g proteína`);
   }
 
-  function addWater(ml = 250) {
+  function addWater(deltaMl = 250) {
+    const nextWater = Math.max(0, dailyMacros.waterMl + deltaMl);
     const updated = {
       ...dailyMacros,
-      waterMl: dailyMacros.waterMl + ml,
+      waterMl: nextWater,
     };
     setDailyMacros(updated);
     localStorage.setItem(DAILY_KEY, JSON.stringify(updated));
-    showToast(`💧 +${ml} ml de agua registrados`);
+    showToast(
+      deltaMl > 0
+        ? `💧 +${deltaMl} ml de agua registrados`
+        : `💧 ${Math.abs(deltaMl)} ml restados`
+    );
   }
 
   function resetDayMacros() {
@@ -464,14 +474,12 @@ export default function NutriLensApp() {
               <span className="font-display text-lg font-bold tracking-tight text-white sm:text-xl">
                 NutriLens-<span className="nl-brand-ai text-green-400">AI</span>
               </span>
-              <span className="hidden items-center gap-1.5 rounded-full border border-[#1F3A33] bg-[#0F1F1B] px-2.5 py-0.5 font-mono text-[10px] text-slate-300 sm:inline-flex nl-card-inner">
-                <span
-                  className={`h-1.5 w-1.5 rounded-full ${
-                    geminiReady ? 'bg-green-400' : 'bg-amber-400'
-                  }`}
-                />
-                {geminiReady ? 'Vision Live' : 'Demo'}
-              </span>
+              {geminiReady && (
+                <span className="hidden items-center gap-1.5 rounded-full border border-[#1F3A33] bg-[#0F1F1B] px-2.5 py-0.5 font-mono text-[10px] text-slate-300 sm:inline-flex nl-card-inner">
+                  <span className="h-1.5 w-1.5 rounded-full bg-green-400" />
+                  Vision Live
+                </span>
+              )}
             </div>
           </div>
 
@@ -585,11 +593,6 @@ export default function NutriLensApp() {
                     ? 'Apunta a la etiqueta o tabla nutricional'
                     : 'Apunta a los ingredientes de tu nevera'}
                 </span>
-                {isSamplePreview && (
-                  <span className="nl-card-inner rounded-full px-2.5 py-0.5 font-mono text-[10px] font-medium text-green-400">
-                    Ejemplo demo
-                  </span>
-                )}
               </div>
 
               {cameraOpen ? (
@@ -721,14 +724,22 @@ export default function NutriLensApp() {
             {/* Compact Analysis Result Card (visible in mobile 'scan' & always on md+) */}
             <div className={`md:block ${mobileTab === 'scan' ? 'block' : 'hidden'}`}>
               {loading ? (
-                <div className="nl-card flex min-h-[210px] flex-col items-center justify-center p-6 text-center">
-                  <Sparkles className="h-8 w-8 animate-pulse text-green-400" />
-                  <p className="mt-3 font-display text-sm font-bold text-white">
-                    Analizando nutrientes e ingredientes...
-                  </p>
-                  <p className="mt-1 text-xs text-slate-400">
-                    Calculando calorías, macros y compatibilidad Fit
-                  </p>
+                <div className="nl-card animate-pulse space-y-4 p-4 sm:p-5">
+                  <div className="flex items-center gap-3.5">
+                    <div className="nl-card-inner h-16 w-16 shrink-0 rounded-2xl" />
+                    <div className="flex-1 space-y-2">
+                      <div className="h-6 w-32 rounded-lg bg-slate-700/40" />
+                      <div className="h-3.5 w-48 rounded-lg bg-slate-700/30" />
+                    </div>
+                    <div className="nl-card-inner h-12 w-12 rounded-xl" />
+                  </div>
+                  <div className="grid grid-cols-3 gap-2 pt-2">
+                    <div className="h-10 rounded-xl bg-slate-700/30" />
+                    <div className="h-10 rounded-xl bg-slate-700/30" />
+                    <div className="h-10 rounded-xl bg-slate-700/30" />
+                  </div>
+                  <div className="mx-auto h-9 w-44 rounded-xl bg-slate-700/40" />
+                  <div className="h-10 w-full rounded-xl bg-slate-700/30" />
                 </div>
               ) : result ? (
                 <section className="nl-card p-4 sm:p-5">
@@ -797,10 +808,10 @@ export default function NutriLensApp() {
                     </div>
                   </div>
 
-                  {/* Portion Multiplier + Quick Add Row */}
-                  <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+                  {/* Portion Multiplier + Centered Quick Add */}
+                  <div className="mt-4 flex flex-col items-center gap-3 border-t border-[#1F3A33]/60 pt-3.5">
                     {labelData ? (
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex items-center gap-2">
                         <span className="text-[11px] text-slate-400">Porciones:</span>
                         <div className="nl-card-inner inline-flex items-center gap-1 rounded-xl p-0.5">
                           {PORTION_MULTIPLIERS.map((m) => (
@@ -831,7 +842,7 @@ export default function NutriLensApp() {
                     <button
                       type="button"
                       onClick={() => addMacrosToDay(scaledCalories, scaledProtein)}
-                      className={`inline-flex items-center gap-1 rounded-xl px-3.5 py-1.5 text-xs font-bold transition ${
+                      className={`inline-flex items-center justify-center gap-1.5 rounded-full px-6 py-2 text-xs font-bold transition ${
                         addedToDay
                           ? 'nl-verdict-apto border border-green-500/40 bg-green-500/15 text-green-400'
                           : 'nl-cta-green'
@@ -839,7 +850,7 @@ export default function NutriLensApp() {
                     >
                       {addedToDay ? (
                         <>
-                          <CheckCircle2 className="h-3.5 w-3.5" /> Sumado
+                          <CheckCircle2 className="h-3.5 w-3.5" /> Sumado a mi día
                         </>
                       ) : (
                         <>
@@ -968,6 +979,16 @@ export default function NutriLensApp() {
                         <span className="font-display text-xs font-bold text-white tabular-nums">
                           {(dailyMacros.waterMl / 1000).toFixed(2)} L
                         </span>
+                        {dailyMacros.waterMl > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => addWater(-250)}
+                            title="Restar 250 ml de agua"
+                            className="nl-card-inner rounded-md p-1 text-slate-400 hover:text-white"
+                          >
+                            <Minus className="h-3 w-3" />
+                          </button>
+                        )}
                         <button
                           type="button"
                           onClick={() => addWater(250)}
@@ -990,22 +1011,51 @@ export default function NutriLensApp() {
               }`}
             >
               <section className="nl-card p-4 sm:p-5">
-                <div className="mb-3 flex items-center justify-between gap-2">
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-400">
                     <History className="h-4 w-4 text-green-400" />
                     <span>Escaneos recientes ({history.length})</span>
                   </div>
-                  {history.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={clearHistory}
-                      className="nl-card-inner inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-medium text-slate-300 hover:border-rose-500/40"
-                    >
-                      <Trash2 className="h-3 w-3" />
-                      Limpiar
-                    </button>
-                  )}
+                  <div className="flex items-center gap-2">
+                    {history.filter((h) => h.scanMode === 'label').length >= 2 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCompareMode((v) => !v);
+                          setCompareIds([]);
+                        }}
+                        className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition ${
+                          compareMode
+                            ? 'nl-verdict-apto border-green-500/40 bg-green-500/15 text-green-400'
+                            : 'nl-card-inner text-slate-300 hover:border-green-500/40'
+                        }`}
+                      >
+                        <ArrowLeftRight className="h-3 w-3" />
+                        <span>{compareMode ? 'Cancelar' : 'Comparar'}</span>
+                      </button>
+                    )}
+                    {history.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          clearHistory();
+                          setCompareMode(false);
+                          setCompareIds([]);
+                        }}
+                        className="nl-card-inner inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-medium text-slate-300 hover:border-rose-500/40"
+                      >
+                        <Trash2 className="h-3 w-3" />
+                        Limpiar
+                      </button>
+                    )}
+                  </div>
                 </div>
+
+                {compareMode && (
+                  <p className="mb-2.5 text-[11px] text-green-400">
+                    Selecciona 2 etiquetas para compararlas lado a lado ({compareIds.length}/2).
+                  </p>
+                )}
 
                 {history.length === 0 ? (
                   <p className="py-5 text-center text-xs text-slate-400">
@@ -1015,11 +1065,23 @@ export default function NutriLensApp() {
                   <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                     {history.map((item) => {
                       const chip = historyChipStyle(item);
+                      const isSelectedForCompare = compareIds.includes(item.id);
                       return (
                         <button
                           key={item.id}
                           type="button"
                           onClick={() => {
+                            if (compareMode) {
+                              if (item.scanMode !== 'label') return;
+                              setCompareIds((prev) =>
+                                prev.includes(item.id)
+                                  ? prev.filter((id) => id !== item.id)
+                                  : prev.length < 2
+                                  ? [...prev, item.id]
+                                  : [prev[1], item.id]
+                              );
+                              return;
+                            }
                             setScanMode(item.scanMode);
                             setResult(item.response);
                             if (item.previewUrl) {
@@ -1028,7 +1090,11 @@ export default function NutriLensApp() {
                             }
                             setMobileTab('scan');
                           }}
-                          className="nl-card-inner rounded-2xl p-3 text-left transition hover:border-green-500/50"
+                          className={`rounded-2xl border p-3 text-left transition ${
+                            isSelectedForCompare
+                              ? 'nl-verdict-apto border-green-400 bg-green-500/15'
+                              : 'nl-card-inner hover:border-green-500/50'
+                          }`}
                         >
                           <div className="flex items-start justify-between gap-2">
                             <span className="line-clamp-1 text-xs font-semibold text-white">
@@ -1388,6 +1454,99 @@ export default function NutriLensApp() {
           </div>
         </div>
       )}
+
+      {/* Side-by-Side 2-Product Comparator Modal */}
+      {compareIds.length === 2 && (() => {
+        const itemA = history.find((h) => h.id === compareIds[0]);
+        const itemB = history.find((h) => h.id === compareIds[1]);
+        const a = itemA?.response.labelResult;
+        const b = itemB?.response.labelResult;
+        if (!a || !b) return null;
+        const cmp = compareLabelProducts(a, b);
+        const rows = [
+          { label: 'Fit Score', va: `${a.fitScore}/100`, vb: `${b.fitScore}/100`, win: cmp.winner },
+          { label: 'Calorías', va: `${a.macros.calories} kcal`, vb: `${b.macros.calories} kcal`, win: a.macros.calories < b.macros.calories ? 'a' : b.macros.calories < a.macros.calories ? 'b' : 'tie' },
+          { label: 'Proteína', va: `${a.macros.proteinGrams} g`, vb: `${b.macros.proteinGrams} g`, win: cmp.proteinWinner },
+          { label: 'Azúcares', va: `${a.macros.sugarGrams} g`, vb: `${b.macros.sugarGrams} g`, win: cmp.sugarWinner },
+          { label: 'Sodio', va: `${a.macros.sodiumMg} mg`, vb: `${b.macros.sodiumMg} mg`, win: a.macros.sodiumMg < b.macros.sodiumMg ? 'a' : b.macros.sodiumMg < a.macros.sodiumMg ? 'b' : 'tie' },
+        ];
+        return (
+          <div className="fixed inset-0 z-40 flex items-end justify-center bg-black/75 p-4 backdrop-blur-sm sm:items-center">
+            <div className="nl-modal-card w-full max-w-lg space-y-4 rounded-3xl border border-[#1F3A33] bg-[#0F1F1B] p-5 shadow-2xl">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <ArrowLeftRight className="h-4 w-4 text-green-400" />
+                  <h2 className="font-display text-base font-bold text-white">
+                    Comparador Fit
+                  </h2>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCompareIds([]);
+                    setCompareMode(false);
+                  }}
+                  className="rounded-lg p-1.5 text-slate-400"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              <div className="grid grid-cols-3 gap-2 text-xs font-bold">
+                <div className="text-slate-400">Métrica</div>
+                <div className="truncate text-white">
+                  {cmp.winner === 'a' && '🏆 '}
+                  {a.productName}
+                </div>
+                <div className="truncate text-white">
+                  {cmp.winner === 'b' && '🏆 '}
+                  {b.productName}
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                {rows.map((r) => (
+                  <div
+                    key={r.label}
+                    className="nl-card-inner grid grid-cols-3 items-center gap-2 rounded-xl px-3 py-2 text-xs tabular-nums"
+                  >
+                    <span className="text-slate-400">{r.label}</span>
+                    <span
+                      className={
+                        r.win === 'a'
+                          ? 'font-bold text-green-400'
+                          : 'text-slate-200'
+                      }
+                    >
+                      {r.va}
+                    </span>
+                    <span
+                      className={
+                        r.win === 'b'
+                          ? 'font-bold text-green-400'
+                          : 'text-slate-200'
+                      }
+                    >
+                      {r.vb}
+                    </span>
+                  </div>
+                ))}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setCompareIds([]);
+                  setCompareMode(false);
+                }}
+                className="nl-cta-green w-full rounded-xl py-2.5 text-xs font-bold"
+              >
+                Cerrar comparador
+              </button>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }
@@ -1501,14 +1660,13 @@ function FitProfileEditor({
   const [activityFactor, setActivityFactor] = useState<number>(1.55);
 
   function calculateFromBody() {
-    const bmr = 10 * weightKg + 6.25 * heightCm - 5 * age + 5;
-    const tdee = bmr * activityFactor;
-    const offset =
-      profile.goal === 'cut' ? -400 : profile.goal === 'bulk' ? 300 : 0;
-    const calories = Math.max(1200, Math.round((tdee + offset) / 10) * 10);
-    const proteinPerKg =
-      profile.goal === 'cut' ? 2.1 : profile.goal === 'bulk' ? 1.9 : 1.6;
-    const protein = Math.round(weightKg * proteinPerKg);
+    const { calories, protein } = calculateBodyTargets({
+      weightKg,
+      heightCm,
+      age,
+      activityFactor,
+      goal: profile.goal,
+    });
 
     onUpdateProfile({
       ...profile,
