@@ -45,8 +45,52 @@ import {
 
 const PROFILE_KEY = 'nutrilens_profile_v1';
 const DAILY_KEY = 'nutrilens_daily_macros_v1';
+const WEEKLY_KEY = 'nutrilens_weekly_v1';
 const HISTORY_KEY = 'nutrilens_history_v1';
 const THEME_KEY = 'nutrilens_theme_v1';
+
+interface DailyMealEntry {
+  id: string;
+  title: string;
+  time: string;
+  calories: number;
+  protein: number;
+  carbs: number;
+  fat: number;
+}
+
+interface DailyMacrosState {
+  dateKey: string;
+  calories: number;
+  protein: number;
+  carbs: number;
+  fat: number;
+  waterMl: number;
+  meals: DailyMealEntry[];
+}
+
+type WeeklyLogMap = Record<string, { calories: number; protein: number }>;
+
+function getLocalDateKey(date = new Date()): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+const WEEKDAY_SHORT = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
+
+function createEmptyDaily(dateKey: string): DailyMacrosState {
+  return {
+    dateKey,
+    calories: 0,
+    protein: 0,
+    carbs: 0,
+    fat: 0,
+    waterMl: 0,
+    meals: [],
+  };
+}
 
 type MobileTab = 'scan' | 'progress' | 'history';
 
@@ -103,11 +147,10 @@ export default function NutriLensApp() {
   const [error, setError] = useState<string | null>(null);
   const [geminiReady, setGeminiReady] = useState(false);
 
-  const [dailyMacros, setDailyMacros] = useState({
-    calories: 0,
-    protein: 0,
-    waterMl: 0,
-  });
+  const [dailyMacros, setDailyMacros] = useState<DailyMacrosState>(() =>
+    createEmptyDaily('')
+  );
+  const [weeklyLog, setWeeklyLog] = useState<WeeklyLogMap>({});
   const [multiplier, setMultiplier] = useState<number>(1);
   const [portionInput, setPortionInput] = useState<string>('1');
   const [gramsInput, setGramsInput] = useState<string>('');
@@ -131,19 +174,41 @@ export default function NutriLensApp() {
       const savedProfile = localStorage.getItem(PROFILE_KEY);
       if (savedProfile) setProfile(JSON.parse(savedProfile) as FitProfile);
 
+      const todayKey = getLocalDateKey();
+      const savedWeeklyRaw = localStorage.getItem(WEEKLY_KEY);
+      const parsedWeekly: WeeklyLogMap = savedWeeklyRaw
+        ? (JSON.parse(savedWeeklyRaw) as WeeklyLogMap)
+        : {};
+
       const savedDaily = localStorage.getItem(DAILY_KEY);
       if (savedDaily) {
-        const parsed = JSON.parse(savedDaily) as {
-          calories?: number;
-          protein?: number;
-          waterMl?: number;
-        };
-        setDailyMacros({
-          calories: parsed.calories ?? 0,
-          protein: parsed.protein ?? 0,
-          waterMl: parsed.waterMl ?? 0,
-        });
+        const parsed = JSON.parse(savedDaily) as Partial<DailyMacrosState>;
+        if (parsed.dateKey && parsed.dateKey !== todayKey) {
+          if ((parsed.calories ?? 0) > 0) {
+            parsedWeekly[parsed.dateKey] = {
+              calories: parsed.calories ?? 0,
+              protein: parsed.protein ?? 0,
+            };
+            localStorage.setItem(WEEKLY_KEY, JSON.stringify(parsedWeekly));
+          }
+          const fresh = createEmptyDaily(todayKey);
+          setDailyMacros(fresh);
+          localStorage.setItem(DAILY_KEY, JSON.stringify(fresh));
+        } else {
+          setDailyMacros({
+            dateKey: todayKey,
+            calories: parsed.calories ?? 0,
+            protein: parsed.protein ?? 0,
+            carbs: parsed.carbs ?? 0,
+            fat: parsed.fat ?? 0,
+            waterMl: parsed.waterMl ?? 0,
+            meals: Array.isArray(parsed.meals) ? parsed.meals : [],
+          });
+        }
+      } else {
+        setDailyMacros(createEmptyDaily(todayKey));
       }
+      setWeeklyLog(parsedWeekly);
 
       const savedHistory = localStorage.getItem(HISTORY_KEY);
       if (savedHistory) setHistory(JSON.parse(savedHistory) as ScanHistoryItem[]);
@@ -228,22 +293,78 @@ export default function NutriLensApp() {
     });
   }
 
-  function addMacrosToDay(calories: number, proteinGrams: number) {
-    const updated = {
+  function syncWeeklyToday(nextDaily: DailyMacrosState) {
+    const key = nextDaily.dateKey || getLocalDateKey();
+    const nextWeekly: WeeklyLogMap = {
+      ...weeklyLog,
+      [key]: { calories: nextDaily.calories, protein: nextDaily.protein },
+    };
+    setWeeklyLog(nextWeekly);
+    localStorage.setItem(WEEKLY_KEY, JSON.stringify(nextWeekly));
+  }
+
+  function addMacrosToDay(
+    calories: number,
+    proteinGrams: number,
+    carbsGrams = 0,
+    fatGrams = 0,
+    mealTitle = 'Alimento escaneado'
+  ) {
+    const todayKey = dailyMacros.dateKey || getLocalDateKey();
+    const time = new Date().toLocaleTimeString([], {
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+    const entry: DailyMealEntry = {
+      id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      title: mealTitle,
+      time,
+      calories: Math.round(calories),
+      protein: Math.round(proteinGrams * 10) / 10,
+      carbs: Math.round(carbsGrams * 10) / 10,
+      fat: Math.round(fatGrams * 10) / 10,
+    };
+    const updated: DailyMacrosState = {
       ...dailyMacros,
-      calories: Math.round(dailyMacros.calories + calories),
-      protein: Math.round((dailyMacros.protein + proteinGrams) * 10) / 10,
+      dateKey: todayKey,
+      calories: Math.round(dailyMacros.calories + entry.calories),
+      protein: Math.round((dailyMacros.protein + entry.protein) * 10) / 10,
+      carbs: Math.round((dailyMacros.carbs + entry.carbs) * 10) / 10,
+      fat: Math.round((dailyMacros.fat + entry.fat) * 10) / 10,
+      meals: [entry, ...dailyMacros.meals].slice(0, 20),
     };
     setDailyMacros(updated);
     localStorage.setItem(DAILY_KEY, JSON.stringify(updated));
+    syncWeeklyToday(updated);
     setAddedToDay(true);
-    showToast(`✓ +${Math.round(calories)} kcal • +${proteinGrams}g proteína`);
+    showToast(`✓ +${entry.calories} kcal • +${entry.protein}g proteína`);
+  }
+
+  function removeDailyMeal(mealId: string) {
+    const target = dailyMacros.meals.find((m) => m.id === mealId);
+    if (!target) return;
+    const updated: DailyMacrosState = {
+      ...dailyMacros,
+      calories: Math.max(0, Math.round(dailyMacros.calories - target.calories)),
+      protein: Math.max(
+        0,
+        Math.round((dailyMacros.protein - target.protein) * 10) / 10
+      ),
+      carbs: Math.max(0, Math.round((dailyMacros.carbs - target.carbs) * 10) / 10),
+      fat: Math.max(0, Math.round((dailyMacros.fat - target.fat) * 10) / 10),
+      meals: dailyMacros.meals.filter((m) => m.id !== mealId),
+    };
+    setDailyMacros(updated);
+    localStorage.setItem(DAILY_KEY, JSON.stringify(updated));
+    syncWeeklyToday(updated);
+    showToast(`Quitado: ${target.title}`);
   }
 
   function addWater(deltaMl = 250) {
     const nextWater = Math.max(0, dailyMacros.waterMl + deltaMl);
-    const updated = {
+    const updated: DailyMacrosState = {
       ...dailyMacros,
+      dateKey: dailyMacros.dateKey || getLocalDateKey(),
       waterMl: nextWater,
     };
     setDailyMacros(updated);
@@ -256,9 +377,10 @@ export default function NutriLensApp() {
   }
 
   function resetDayMacros() {
-    const zero = { calories: 0, protein: 0, waterMl: 0 };
+    const zero = createEmptyDaily(getLocalDateKey());
     setDailyMacros(zero);
     localStorage.setItem(DAILY_KEY, JSON.stringify(zero));
+    syncWeeklyToday(zero);
     showToast('Progreso diario reiniciado');
   }
 
@@ -460,6 +582,38 @@ export default function NutriLensApp() {
   const ringOffset = ringCircumference - (calPct / 100) * ringCircumference;
   const activeGoalLabel =
     GOALS.find((g) => g.id === profile.goal)?.label ?? 'Definición';
+
+  const remainingCalories = Math.max(
+    0,
+    profile.dailyCalorieTarget - dailyMacros.calories
+  );
+  const remainingProtein = Math.max(
+    0,
+    Math.round((profile.dailyProteinTarget - dailyMacros.protein) * 10) / 10
+  );
+
+  const last7Days = Array.from({ length: 7 }, (_, idx) => {
+    const d = new Date();
+    d.setDate(d.getDate() - (6 - idx));
+    const key = getLocalDateKey(d);
+    const calories =
+      idx === 6 ? dailyMacros.calories : weeklyLog[key]?.calories ?? 0;
+    return {
+      key,
+      label: WEEKDAY_SHORT[d.getDay()],
+      calories,
+      isToday: idx === 6,
+    };
+  });
+
+  let streakDays = 0;
+  for (let i = last7Days.length - 1; i >= 0; i--) {
+    if (last7Days[i].calories > 0) {
+      streakDays++;
+    } else if (i < last7Days.length - 1) {
+      break;
+    }
+  }
 
   const labelData =
     result?.scanMode === 'label' || result?.scanMode === 'meal'
@@ -1010,7 +1164,17 @@ export default function NutriLensApp() {
 
                     <button
                       type="button"
-                      onClick={() => addMacrosToDay(scaledCalories, scaledProtein)}
+                      onClick={() =>
+                        addMacrosToDay(
+                          scaledCalories,
+                          scaledProtein,
+                          scaledCarbs,
+                          scaledFat,
+                          labelData?.productName ??
+                            pantryData?.recipes[0]?.title ??
+                            'Alimento escaneado'
+                        )
+                      }
                       className={`inline-flex items-center justify-center gap-1.5 rounded-full px-6 py-2 text-xs font-bold transition ${
                         addedToDay
                           ? 'nl-verdict-apto border border-green-500/40 bg-green-500/15 text-green-400'
@@ -1070,6 +1234,11 @@ export default function NutriLensApp() {
                     <h2 className="font-display text-sm font-bold text-white">
                       Tu progreso
                     </h2>
+                    {streakDays > 0 && (
+                      <span className="nl-verdict-apto rounded-full border border-green-500/30 bg-green-500/15 px-2 py-0.5 text-[10px] font-bold text-green-400 tabular-nums">
+                        🔥 {streakDays} día{streakDays === 1 ? '' : 's'}
+                      </span>
+                    )}
                   </div>
                   <button
                     type="button"
@@ -1082,7 +1251,7 @@ export default function NutriLensApp() {
                 </div>
 
                 <div className="flex flex-wrap items-center justify-between gap-4">
-                  {/* Circular Ring + Calories Bar */}
+                  {/* Circular Ring + Calories Bar + Remaining */}
                   <div className="flex items-center gap-3.5">
                     <div className="relative flex h-16 w-16 shrink-0 items-center justify-center">
                       <svg className="h-16 w-16 -rotate-90" viewBox="0 0 64 64">
@@ -1121,30 +1290,32 @@ export default function NutriLensApp() {
                         {dailyMacros.calories.toLocaleString('en-US')} /{' '}
                         {profile.dailyCalorieTarget.toLocaleString('en-US')} kcal
                       </div>
-                      <div className="mt-1.5 h-1.5 w-36 overflow-hidden rounded-full bg-slate-700/40">
+                      <div className="mt-1.5 h-1.5 w-40 overflow-hidden rounded-full bg-slate-700/40">
                         <div
                           className="h-full rounded-full bg-gradient-to-r from-green-400 to-emerald-500 transition-all duration-300"
                           style={{ width: `${calPct}%` }}
                         />
                       </div>
+                      <p className="mt-1 text-[11px] text-slate-400 tabular-nums">
+                        {remainingCalories > 0
+                          ? `Te quedan ${remainingCalories.toLocaleString('en-US')} kcal`
+                          : '¡Meta calórica alcanzada!'}{' '}
+                        •{' '}
+                        {remainingProtein > 0
+                          ? `Faltan ${remainingProtein}g prot`
+                          : 'Proteína completa ✓'}
+                      </p>
                     </div>
                   </div>
 
-                  {/* Protein & Water Quick Action */}
-                  <div className="flex items-center gap-4 border-l border-[#1F3A33]/60 pl-4">
-                    <div>
-                      <div className="text-[11px] text-slate-400">Proteína</div>
-                      <div className="font-display text-xs font-bold text-white tabular-nums">
-                        {dailyMacros.protein}g / {profile.dailyProteinTarget}g
-                      </div>
-                    </div>
-
+                  {/* Water Quick Action */}
+                  <div className="flex items-center gap-3 border-l border-[#1F3A33]/60 pl-4">
                     <div>
                       <div className="flex items-center gap-1 text-[11px] text-slate-400">
                         <Droplets className="h-3 w-3 text-sky-400" />
                         <span>Agua</span>
                       </div>
-                      <div className="flex items-center gap-1.5">
+                      <div className="mt-0.5 flex items-center gap-1.5">
                         <span className="font-display text-xs font-bold text-white tabular-nums">
                           {(dailyMacros.waterMl / 1000).toFixed(2)} L
                         </span>
@@ -1168,6 +1339,131 @@ export default function NutriLensApp() {
                         </button>
                       </div>
                     </div>
+                  </div>
+                </div>
+
+                {/* Daily Macros Breakdown (Protein, Carbs, Fat) */}
+                <div className="mt-4 grid grid-cols-3 gap-2 border-t border-[#1F3A33]/60 pt-3">
+                  <div className="nl-card-inner rounded-xl px-2.5 py-2">
+                    <div className="flex items-center gap-1.5 text-[10px] text-slate-400">
+                      <span className="h-2 w-2 rounded-full bg-sky-400" />
+                      <span>Proteínas</span>
+                    </div>
+                    <div className="mt-0.5 font-display text-xs font-bold text-white tabular-nums">
+                      {dailyMacros.protein} / {profile.dailyProteinTarget} g
+                    </div>
+                  </div>
+                  <div className="nl-card-inner rounded-xl px-2.5 py-2">
+                    <div className="flex items-center gap-1.5 text-[10px] text-slate-400">
+                      <span className="h-2 w-2 rounded-full bg-amber-400" />
+                      <span>Carbs</span>
+                    </div>
+                    <div className="mt-0.5 font-display text-xs font-bold text-white tabular-nums">
+                      {dailyMacros.carbs} g
+                    </div>
+                  </div>
+                  <div className="nl-card-inner rounded-xl px-2.5 py-2">
+                    <div className="flex items-center gap-1.5 text-[10px] text-slate-400">
+                      <span className="h-2 w-2 rounded-full bg-violet-400" />
+                      <span>Grasas</span>
+                    </div>
+                    <div className="mt-0.5 font-display text-xs font-bold text-white tabular-nums">
+                      {dailyMacros.fat} g
+                    </div>
+                  </div>
+                </div>
+
+                {/* Today's Added Meals Log */}
+                {dailyMacros.meals.length > 0 && (
+                  <div className="mt-4 border-t border-[#1F3A33]/60 pt-3">
+                    <div className="mb-2 flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                      <span>Comidas de hoy ({dailyMacros.meals.length})</span>
+                    </div>
+                    <div className="max-h-40 space-y-1.5 overflow-y-auto pr-1">
+                      {dailyMacros.meals.map((meal) => (
+                        <div
+                          key={meal.id}
+                          className="nl-card-inner flex items-center justify-between gap-2 rounded-xl px-3 py-1.5 text-xs"
+                        >
+                          <div className="min-w-0 flex-1">
+                            <p className="truncate font-medium text-white">
+                              {meal.title}
+                            </p>
+                            <p className="text-[10px] text-slate-400 tabular-nums">
+                              {meal.time} • {meal.calories} kcal • {meal.protein}g prot
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => removeDailyMeal(meal.id)}
+                            aria-label={`Quitar ${meal.title}`}
+                            title="Quitar de hoy"
+                            className="rounded-lg p-1 text-slate-400 hover:bg-rose-500/15 hover:text-rose-400"
+                          >
+                            <X className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* 7-Day Mini Chart */}
+                <div className="mt-4 border-t border-[#1F3A33]/60 pt-3">
+                  <div className="mb-2 flex items-center justify-between text-[11px] text-slate-400">
+                    <span className="font-semibold uppercase tracking-wider">
+                      Últimos 7 días
+                    </span>
+                    <span className="tabular-nums">
+                      Meta: {profile.dailyCalorieTarget.toLocaleString('en-US')} kcal
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-7 items-end gap-1.5 pt-1">
+                    {last7Days.map((day) => {
+                      const heightPct =
+                        day.calories > 0
+                          ? Math.max(
+                              14,
+                              Math.min(
+                                100,
+                                Math.round(
+                                  (day.calories /
+                                    Math.max(1, profile.dailyCalorieTarget)) *
+                                    100
+                                )
+                              )
+                            )
+                          : 8;
+                      return (
+                        <div
+                          key={day.key}
+                          className="flex flex-col items-center gap-1"
+                          title={`${day.label}: ${day.calories} kcal`}
+                        >
+                          <div className="flex h-12 w-full items-end justify-center rounded-lg bg-slate-800/30 p-0.5">
+                            <div
+                              className={`w-full rounded-md transition-all duration-300 ${
+                                day.calories > 0
+                                  ? day.isToday
+                                    ? 'bg-gradient-to-t from-emerald-500 to-green-400'
+                                    : 'bg-green-500/55'
+                                  : 'bg-slate-600/25'
+                              }`}
+                              style={{ height: `${heightPct}%` }}
+                            />
+                          </div>
+                          <span
+                            className={`text-[10px] tabular-nums ${
+                              day.isToday
+                                ? 'font-bold text-green-400'
+                                : 'text-slate-400'
+                            }`}
+                          >
+                            {day.label}
+                          </span>
+                        </div>
+                      );
+                    })}
                   </div>
                 </div>
               </section>
@@ -1516,7 +1812,13 @@ export default function NutriLensApp() {
                       <button
                         type="button"
                         onClick={() =>
-                          addMacrosToDay(recipe.calories, recipe.proteinGrams)
+                          addMacrosToDay(
+                            recipe.calories,
+                            recipe.proteinGrams,
+                            recipe.carbsGrams,
+                            recipe.fatGrams,
+                            recipe.title
+                          )
                         }
                         className="nl-cta-green rounded-lg px-2.5 py-1 text-[11px] font-bold"
                       >
