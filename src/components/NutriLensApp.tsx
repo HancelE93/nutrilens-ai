@@ -681,7 +681,7 @@ export default function NutriLensApp() {
                     </span>
                   )}
                 </div>
-                <div className="aspect-[16/10] w-full bg-slate-950 p-2.5">
+                <div className="aspect-[16/10] w-full bg-slate-950 p-3.5">
                   <img
                     src={previewUrl}
                     alt="Vista previa del alimento o etiqueta"
@@ -850,7 +850,7 @@ export default function NutriLensApp() {
                           }
                           setMobileTab('result');
                         }}
-                        className="group rounded-2xl border border-white/10 bg-slate-950/65 p-3.5 text-left transition hover:border-emerald-500/45 hover:bg-slate-900"
+                        className="nl-recent-card group rounded-2xl border border-white/10 bg-slate-950/65 p-3.5 text-left transition hover:border-emerald-500/45 hover:bg-slate-900"
                       >
                         <div className="flex items-start justify-between gap-2">
                           <span className="line-clamp-1 text-xs font-semibold text-white group-hover:text-emerald-300">
@@ -1311,7 +1311,7 @@ function LabelResultPanel({
       label: 'Calorías',
       value: `${scaledCalories} kcal`,
       cardClass: 'border-white/10 bg-slate-950/75',
-      valueClass: 'text-amber-300',
+      valueClass: 'text-slate-100',
     },
     {
       label: 'Proteína',

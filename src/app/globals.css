@@ -32,25 +32,29 @@ code, pre, .font-mono {
   font-variant-numeric: tabular-nums;
 }
 
-/* Light Mode Theme Overrides (high-contrast wellness/fit palette) */
+/* ==========================================================================
+   Clean Health Light Mode (Clinical-Editorial Wellness Palette)
+   ========================================================================== */
 html.light {
   color-scheme: light;
 }
 
 html.light body {
-  background-color: #eff6f4;
+  background-color: #f4f6f5;
   background-image:
-    radial-gradient(760px circle at 10% 8%, rgba(16, 185, 129, 0.16), transparent 55%),
-    radial-gradient(680px circle at 92% 90%, rgba(6, 182, 212, 0.14), transparent 55%),
-    radial-gradient(rgba(15, 23, 42, 0.045) 1px, transparent 1px);
+    radial-gradient(720px circle at 8% 6%, rgba(5, 150, 105, 0.07), transparent 55%),
+    radial-gradient(640px circle at 92% 92%, rgba(13, 148, 136, 0.06), transparent 55%);
+  background-size: auto, auto;
   color: #0f172a;
 }
 
+/* Header & Bottom Nav surfaces */
 html.light .bg-\[\#060a11\]\/90,
 html.light .bg-\[\#060a11\]\/95 {
-  background-color: rgba(255, 255, 255, 0.88) !important;
+  background-color: rgba(255, 255, 255, 0.92) !important;
 }
 
+/* Primary Cards */
 html.light .bg-slate-900,
 html.light .bg-slate-900\/95,
 html.light .bg-slate-900\/90,
@@ -58,29 +62,83 @@ html.light .bg-slate-900\/80,
 html.light .bg-slate-900\/75,
 html.light .bg-slate-900\/70,
 html.light .bg-slate-900\/65 {
-  background-color: rgba(255, 255, 255, 0.88) !important;
-  box-shadow: 0 12px 28px -10px rgba(15, 23, 42, 0.08), 0 2px 8px -2px rgba(15, 23, 42, 0.04);
+  background-color: #ffffff !important;
+  box-shadow: 0 4px 16px -4px rgba(15, 23, 42, 0.06), 0 1px 3px rgba(15, 23, 42, 0.03);
 }
 
+/* Nested / Muted Surfaces & Recent Scan Cards */
 html.light .bg-slate-950,
 html.light .bg-slate-950\/90,
 html.light .bg-slate-950\/80,
 html.light .bg-slate-950\/75,
 html.light .bg-slate-950\/70,
+html.light .bg-slate-950\/65,
 html.light .bg-slate-950\/60 {
-  background-color: rgba(241, 245, 249, 0.9) !important;
+  background-color: #f8faf9 !important;
+}
+
+html.light .nl-recent-card {
+  background-color: #ffffff !important;
+  border-color: #e2e8e5 !important;
+  box-shadow: 0 2px 8px -2px rgba(15, 23, 42, 0.05);
+}
+
+html.light .nl-recent-card:hover {
+  background-color: #f8faf9 !important;
+  border-color: #10b981 !important;
 }
 
 html.light .bg-slate-800,
 html.light .bg-white\/5 {
-  background-color: rgba(226, 232, 240, 0.75) !important;
+  background-color: #e9efec !important;
 }
 
+/* Crisp 1px Clinical Borders */
 html.light .border-white\/10,
 html.light .border-white\/15 {
-  border-color: rgba(15, 23, 42, 0.12) !important;
+  border-color: #e2e8e5 !important;
 }
 
+/* Primary Brand Emerald Buttons (WCAG AA white text on #059669) */
+html.light .bg-emerald-500,
+html.light .bg-gradient-to-r.from-emerald-500 {
+  background: #059669 !important;
+  color: #ffffff !important;
+}
+
+html.light .bg-emerald-500:hover,
+html.light .bg-gradient-to-r.from-emerald-500:hover {
+  background: #047857 !important;
+}
+
+/* Soft Active / Selected States (#ECFDF5 / #CCFBF1 with 1.5px border) */
+html.light .bg-emerald-500\/15,
+html.light .bg-emerald-500\/10 {
+  background-color: #ecfdf5 !important;
+  border-width: 1.5px !important;
+  border-color: #10b981 !important;
+  color: #065f46 !important;
+}
+
+html.light .bg-cyan-500\/15,
+html.light .bg-cyan-500\/10 {
+  background-color: #ccfbf1 !important;
+  border-width: 1.5px !important;
+  border-color: #0d9488 !important;
+  color: #065f46 !important;
+}
+
+html.light .bg-rose-500\/10 {
+  background-color: #fee2e2 !important;
+  border-color: #fca5a5 !important;
+}
+
+html.light .bg-amber-500\/10 {
+  background-color: #fef3c7 !important;
+  border-color: #fcd34d !important;
+}
+
+/* Semantic & Neutral Typography */
 html.light .text-white,
 html.light .text-slate-100 {
   color: #0f172a !important;
@@ -99,18 +157,22 @@ html.light .text-slate-500 {
   color: #475569 !important;
 }
 
-html.light .text-emerald-300,
-html.light .text-emerald-400 {
-  color: #047857 !important;
+/* Preserve white text on solid primary buttons */
+html.light .bg-emerald-500 .text-slate-950,
+html.light .bg-emerald-500,
+html.light .from-emerald-500 {
+  color: #ffffff !important;
 }
 
+html.light .text-emerald-300,
+html.light .text-emerald-400,
 html.light .text-emerald-200 {
   color: #065f46 !important;
 }
 
 html.light .text-cyan-300,
 html.light .text-cyan-200 {
-  color: #0e7490 !important;
+  color: #0f766e !important;
 }
 
 html.light .text-amber-300 {
@@ -120,7 +182,7 @@ html.light .text-amber-300 {
 html.light .text-rose-300,
 html.light .text-rose-200,
 html.light .text-rose-100\/85 {
-  color: #be123c !important;
+  color: #991b1b !important;
 }
 
 html.light .placeholder-slate-500::placeholder {
