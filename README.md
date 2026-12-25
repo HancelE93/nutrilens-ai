@@ -101,6 +101,16 @@ Aplicación **Web & PWA instalable** diseñada para personas fitness y conscient
       <img src="docs/screenshots/07-coca-cola-detail.png" alt="Detalle y Alertas Coca-Cola" width="55%" />
     </td>
   </tr>
+  <tr>
+    <td colspan="2" align="center">
+      <strong>🥤 Escaneo Real en Escritorio (Coca-Cola)</strong><br />
+      <img src="docs/screenshots/08-desktop-coca-cola.jpg" alt="Escaneo Real Coca-Cola Escritorio" />
+    </td>
+    <td colspan="2" align="center">
+      <strong>🛡️ Modal Detalle &amp; Alertas (Escritorio)</strong><br />
+      <img src="docs/screenshots/09-desktop-detail.jpg" alt="Modal Detalle Coca-Cola Escritorio" />
+    </td>
+  </tr>
 </table>
 
 ---
