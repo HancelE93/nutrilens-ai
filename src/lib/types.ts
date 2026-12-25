@@ -7,6 +7,7 @@ export type VerdictLevel = 'apto' | 'moderar' | 'evitar';
 export interface FitProfile {
   goal: FitGoal;
   restrictions: string[];
+  customAvoidances?: string;
   dailyCalorieTarget: number;
   dailyProteinTarget: number;
 }

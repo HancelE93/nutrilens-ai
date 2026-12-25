@@ -90,6 +90,9 @@ export async function analyzeImageWithGemini(
     profile.restrictions.length > 0
       ? profile.restrictions.join(', ')
       : 'Ninguna restricción específica';
+  const avoidancesText = profile.customAvoidances?.trim()
+    ? profile.customAvoidances.trim()
+    : 'Ninguna alergia o ingrediente adicional especificado';
 
   const prompt =
     scanMode === 'label'
@@ -97,6 +100,7 @@ export async function analyzeImageWithGemini(
 Analiza la imagen de la etiqueta nutricional / lista de ingredientes considerando este perfil del usuario:
 - Objetivo Fit: ${goalDescription(profile.goal)}
 - Restricciones: ${restrictionsText}
+- Alergias o ingredientes a evitar: ${avoidancesText}
 
 Responde ÚNICAMENTE con un objeto JSON válido (sin markdown ni texto extra) con esta estructura exacta:
 {
@@ -124,6 +128,7 @@ Responde ÚNICAMENTE con un objeto JSON válido (sin markdown ni texto extra) co
 Identifica todos los alimentos o ingredientes visibles en esta foto y propón 3 recetas saludables y prácticas adaptadas a este perfil:
 - Objetivo Fit: ${goalDescription(profile.goal)}
 - Restricciones: ${restrictionsText}
+- Alergias o ingredientes a evitar (EXCLUIR obligatoriamente): ${avoidancesText}
 
 Responde ÚNICAMENTE con un objeto JSON válido (sin markdown ni texto extra) con esta estructura exacta:
 {

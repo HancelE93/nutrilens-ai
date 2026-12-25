@@ -427,10 +427,10 @@ export default function NutriLensApp() {
               <button
                 type="button"
                 onClick={() => void triggerInstallPwa()}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-2.5 py-1.5 text-[11px] font-semibold text-emerald-300 transition hover:bg-emerald-500/20 lg:hidden"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-500 px-3.5 py-2 text-xs font-bold text-slate-950 shadow-md shadow-emerald-500/20 transition hover:opacity-95 lg:hidden"
               >
-                <Download className="h-3.5 w-3.5" />
-                Instalar
+                <Download className="h-4 w-4" />
+                Instalar App
               </button>
             )}
           </div>
@@ -440,10 +440,10 @@ export default function NutriLensApp() {
               <button
                 type="button"
                 onClick={() => void triggerInstallPwa()}
-                className="hidden items-center gap-1.5 rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-3 py-2 text-xs font-semibold text-emerald-300 transition hover:bg-emerald-500/20 lg:inline-flex"
+                className="hidden items-center gap-2 rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-500 px-4 py-2 text-sm font-bold text-slate-950 shadow-md shadow-emerald-500/20 transition hover:opacity-95 lg:inline-flex"
               >
-                <Download className="h-3.5 w-3.5" />
-                Instalar PWA
+                <Download className="h-4 w-4" />
+                Instalar App
               </button>
             )}
 
@@ -543,52 +543,12 @@ export default function NutriLensApp() {
               </span>
             </div>
 
-            <div className="grid grid-cols-2 gap-2">
-              {GOALS.map((g) => {
-                const active = profile.goal === g.id;
-                return (
-                  <button
-                    key={g.id}
-                    type="button"
-                    onClick={() => selectGoal(g.id)}
-                    className={`rounded-xl border px-3 py-2 text-left text-xs font-semibold transition ${
-                      active
-                        ? 'border-emerald-400/60 bg-emerald-500/15 text-white shadow-sm shadow-emerald-500/10'
-                        : 'border-white/10 bg-slate-950/60 text-slate-300 hover:border-white/20'
-                    }`}
-                  >
-                    <div>{g.label}</div>
-                    <div className="mt-0.5 text-[10px] font-normal text-slate-400 tabular-nums">
-                      Meta: {g.kcal} kcal • {g.protein}g prot
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-
-            <p className="mt-4 mb-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-              Reglas &amp; Restricciones
-            </p>
-            <div className="flex flex-wrap gap-1.5">
-              {RESTRICTION_OPTIONS.map((item) => {
-                const active = profile.restrictions.includes(item);
-                return (
-                  <button
-                    key={item}
-                    type="button"
-                    onClick={() => toggleRestriction(item)}
-                    className={`rounded-full border px-3 py-1 text-xs font-medium transition ${
-                      active
-                        ? 'border-cyan-400/50 bg-cyan-500/15 text-cyan-200'
-                        : 'border-white/10 bg-slate-950/60 text-slate-400 hover:text-slate-200'
-                    }`}
-                  >
-                    {active ? '✓ ' : '+ '}
-                    {item}
-                  </button>
-                );
-              })}
-            </div>
+            <FitProfileEditor
+              profile={profile}
+              onSelectGoal={selectGoal}
+              onToggleRestriction={toggleRestriction}
+              onUpdateProfile={updateProfile}
+            />
           </section>
 
           {/* Scanner Card */}
@@ -930,7 +890,7 @@ export default function NutriLensApp() {
       {/* Mobile Profile & Rules Modal */}
       {profileModalOpen && (
         <div className="fixed inset-0 z-40 flex items-end justify-center bg-black/70 p-4 backdrop-blur-sm sm:items-center md:hidden">
-          <div className="w-full max-w-md rounded-3xl border border-white/15 bg-slate-900 p-5 shadow-2xl">
+          <div className="max-h-[88vh] w-full max-w-md overflow-y-auto rounded-3xl border border-white/15 bg-slate-900 p-5 shadow-2xl">
             <div className="mb-4 flex items-center justify-between">
               <h2 className="font-display text-base font-bold text-white">
                 Tu Perfil &amp; Reglas Fit
@@ -944,52 +904,12 @@ export default function NutriLensApp() {
               </button>
             </div>
 
-            <div className="grid grid-cols-2 gap-2">
-              {GOALS.map((g) => {
-                const active = profile.goal === g.id;
-                return (
-                  <button
-                    key={g.id}
-                    type="button"
-                    onClick={() => selectGoal(g.id)}
-                    className={`rounded-xl border px-3 py-2 text-left text-xs font-semibold transition ${
-                      active
-                        ? 'border-emerald-400/60 bg-emerald-500/15 text-white'
-                        : 'border-white/10 bg-slate-950/60 text-slate-300'
-                    }`}
-                  >
-                    <div>{g.label}</div>
-                    <div className="mt-0.5 text-[10px] font-normal text-slate-400 tabular-nums">
-                      {g.kcal} kcal • {g.protein}g prot
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-
-            <p className="mt-4 mb-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-              Restricciones
-            </p>
-            <div className="flex flex-wrap gap-1.5">
-              {RESTRICTION_OPTIONS.map((item) => {
-                const active = profile.restrictions.includes(item);
-                return (
-                  <button
-                    key={item}
-                    type="button"
-                    onClick={() => toggleRestriction(item)}
-                    className={`rounded-full border px-3 py-1 text-xs font-medium transition ${
-                      active
-                        ? 'border-cyan-400/50 bg-cyan-500/15 text-cyan-200'
-                        : 'border-white/10 bg-slate-950/60 text-slate-400'
-                    }`}
-                  >
-                    {active ? '✓ ' : '+ '}
-                    {item}
-                  </button>
-                );
-              })}
-            </div>
+            <FitProfileEditor
+              profile={profile}
+              onSelectGoal={selectGoal}
+              onToggleRestriction={toggleRestriction}
+              onUpdateProfile={updateProfile}
+            />
 
             <button
               type="button"
@@ -1001,6 +921,224 @@ export default function NutriLensApp() {
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+function FitProfileEditor({
+  profile,
+  onSelectGoal,
+  onToggleRestriction,
+  onUpdateProfile,
+}: {
+  profile: FitProfile;
+  onSelectGoal: (goal: FitGoal) => void;
+  onToggleRestriction: (item: string) => void;
+  onUpdateProfile: (next: FitProfile) => void;
+}) {
+  const [showCalc, setShowCalc] = useState(false);
+  const [weightKg, setWeightKg] = useState(72);
+  const [heightCm, setHeightCm] = useState(174);
+  const [age, setAge] = useState(26);
+  const [activityFactor, setActivityFactor] = useState<number>(1.55);
+
+  function calculateFromBody() {
+    // Mifflin-St Jeor baseline + activity + goal offset
+    const bmr = 10 * weightKg + 6.25 * heightCm - 5 * age + 5;
+    const tdee = bmr * activityFactor;
+    const offset =
+      profile.goal === 'cut' ? -400 : profile.goal === 'bulk' ? 300 : 0;
+    const calories = Math.max(1200, Math.round((tdee + offset) / 10) * 10);
+    const proteinPerKg =
+      profile.goal === 'cut' ? 2.1 : profile.goal === 'bulk' ? 1.9 : 1.6;
+    const protein = Math.round(weightKg * proteinPerKg);
+
+    onUpdateProfile({
+      ...profile,
+      dailyCalorieTarget: calories,
+      dailyProteinTarget: protein,
+    });
+    setShowCalc(false);
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="grid grid-cols-2 gap-2">
+        {GOALS.map((g) => {
+          const active = profile.goal === g.id;
+          return (
+            <button
+              key={g.id}
+              type="button"
+              onClick={() => onSelectGoal(g.id)}
+              className={`rounded-xl border px-3 py-2 text-left text-xs font-semibold transition ${
+                active
+                  ? 'border-emerald-400/60 bg-emerald-500/15 text-white shadow-sm shadow-emerald-500/10'
+                  : 'border-white/10 bg-slate-950/60 text-slate-300 hover:border-white/20'
+              }`}
+            >
+              <div>{g.label}</div>
+              <div className="mt-0.5 text-[10px] font-normal text-slate-400 tabular-nums">
+                Base: {g.kcal} kcal • {g.protein}g
+              </div>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Editable Daily Targets + Body Calculator Toggle */}
+      <div className="rounded-2xl border border-white/10 bg-slate-950/60 p-3 space-y-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+            Metas diarias
+          </span>
+          <button
+            type="button"
+            onClick={() => setShowCalc((v) => !v)}
+            className="text-[11px] font-semibold text-emerald-400 hover:text-emerald-300"
+          >
+            {showCalc ? 'Cerrar calculadora' : 'Calcular por mi peso'}
+          </button>
+        </div>
+
+        <div className="grid grid-cols-2 gap-2">
+          <label className="block">
+            <span className="text-[10px] text-slate-400">Calorías (kcal)</span>
+            <input
+              type="number"
+              min={800}
+              max={6000}
+              step={50}
+              value={profile.dailyCalorieTarget}
+              onChange={(e) =>
+                onUpdateProfile({
+                  ...profile,
+                  dailyCalorieTarget: Math.max(800, Number(e.target.value) || 1950),
+                })
+              }
+              className="mt-1 w-full rounded-lg border border-white/10 bg-slate-900 px-2.5 py-1.5 font-mono text-xs text-white tabular-nums outline-none focus:border-emerald-500"
+            />
+          </label>
+          <label className="block">
+            <span className="text-[10px] text-slate-400">Proteína (g)</span>
+            <input
+              type="number"
+              min={30}
+              max={400}
+              step={5}
+              value={profile.dailyProteinTarget}
+              onChange={(e) =>
+                onUpdateProfile({
+                  ...profile,
+                  dailyProteinTarget: Math.max(30, Number(e.target.value) || 120),
+                })
+              }
+              className="mt-1 w-full rounded-lg border border-white/10 bg-slate-900 px-2.5 py-1.5 font-mono text-xs text-white tabular-nums outline-none focus:border-emerald-500"
+            />
+          </label>
+        </div>
+
+        {showCalc && (
+          <div className="space-y-2 border-t border-white/10 pt-2.5">
+            <div className="grid grid-cols-3 gap-2">
+              <label className="block">
+                <span className="text-[10px] text-slate-400">Peso (kg)</span>
+                <input
+                  type="number"
+                  min={35}
+                  max={250}
+                  value={weightKg}
+                  onChange={(e) => setWeightKg(Number(e.target.value) || 70)}
+                  className="mt-1 w-full rounded-lg border border-white/10 bg-slate-900 px-2 py-1 text-xs text-white tabular-nums"
+                />
+              </label>
+              <label className="block">
+                <span className="text-[10px] text-slate-400">Altura (cm)</span>
+                <input
+                  type="number"
+                  min={120}
+                  max={230}
+                  value={heightCm}
+                  onChange={(e) => setHeightCm(Number(e.target.value) || 170)}
+                  className="mt-1 w-full rounded-lg border border-white/10 bg-slate-900 px-2 py-1 text-xs text-white tabular-nums"
+                />
+              </label>
+              <label className="block">
+                <span className="text-[10px] text-slate-400">Edad</span>
+                <input
+                  type="number"
+                  min={14}
+                  max={99}
+                  value={age}
+                  onChange={(e) => setAge(Number(e.target.value) || 25)}
+                  className="mt-1 w-full rounded-lg border border-white/10 bg-slate-900 px-2 py-1 text-xs text-white tabular-nums"
+                />
+              </label>
+            </div>
+            <div className="flex items-center gap-2">
+              <select
+                value={activityFactor}
+                onChange={(e) => setActivityFactor(Number(e.target.value))}
+                className="flex-1 rounded-lg border border-white/10 bg-slate-900 px-2 py-1.5 text-xs text-white"
+              >
+                <option value={1.2}>Sedentario (poco ejercicio)</option>
+                <option value={1.55}>Activo (entreno 3–4 días/sem)</option>
+                <option value={1.725}>Atleta (entreno 5–6 días/sem)</option>
+              </select>
+              <button
+                type="button"
+                onClick={calculateFromBody}
+                className="rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-bold text-slate-950"
+              >
+                Aplicar
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+
+      <div>
+        <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+          Reglas &amp; Restricciones
+        </p>
+        <div className="flex flex-wrap gap-1.5">
+          {RESTRICTION_OPTIONS.map((item) => {
+            const active = profile.restrictions.includes(item);
+            return (
+              <button
+                key={item}
+                type="button"
+                onClick={() => onToggleRestriction(item)}
+                className={`rounded-full border px-3 py-1 text-xs font-medium transition ${
+                  active
+                    ? 'border-cyan-400/50 bg-cyan-500/15 text-cyan-200'
+                    : 'border-white/10 bg-slate-950/60 text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                {active ? '✓ ' : '+ '}
+                {item}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      <div>
+        <label className="block">
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+            Alergias o ingredientes a evitar
+          </span>
+          <input
+            type="text"
+            value={profile.customAvoidances ?? ''}
+            onChange={(e) =>
+              onUpdateProfile({ ...profile, customAvoidances: e.target.value })
+            }
+            placeholder="Ej. maní, mariscos, soya, aspartamo..."
+            className="mt-1.5 w-full rounded-xl border border-white/10 bg-slate-950/80 px-3 py-2 text-xs text-white placeholder-slate-500 outline-none focus:border-emerald-500"
+          />
+        </label>
+      </div>
     </div>
   );
 }
