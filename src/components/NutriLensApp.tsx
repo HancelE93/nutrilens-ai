@@ -86,6 +86,7 @@ export default function NutriLensApp() {
   const [profileModalOpen, setProfileModalOpen] = useState(false);
   const [detailModalOpen, setDetailModalOpen] = useState(false);
   const [moreModalOpen, setMoreModalOpen] = useState(false);
+  const [showInstallGuide, setShowInstallGuide] = useState(false);
   const [theme, setTheme] = useState<'dark' | 'light'>('dark');
 
   const [previewUrl, setPreviewUrl] = useState<string>(SAMPLE_PRESETS[0].previewSvg);
@@ -478,17 +479,6 @@ export default function NutriLensApp() {
           </div>
 
           <div className="flex items-center gap-2">
-            {installPrompt && (
-              <button
-                type="button"
-                onClick={() => void triggerInstallPwa()}
-                className="nl-cta-green inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-bold transition sm:px-4 sm:py-2"
-              >
-                <Download className="h-3.5 w-3.5" />
-                <span>Instalar App</span>
-              </button>
-            )}
-
             <button
               type="button"
               onClick={toggleTheme}
@@ -541,10 +531,10 @@ export default function NutriLensApp() {
                 </div>
                 <div className="min-w-0">
                   <div className="font-display text-sm font-bold text-white">
-                    ¡Hola! Tu perfil: {activeGoalLabel}
+                    ¡Hola{profile.userName?.trim() ? `, ${profile.userName.trim()}` : ''}!
                   </div>
                   <div className="truncate text-xs text-slate-400">
-                    Tu salud es primero 💚 • {profile.restrictions.slice(0, 2).join(' · ') || 'Personalizar'}
+                    Tu salud es primero 💚 • {activeGoalLabel}
                   </div>
                 </div>
               </div>
@@ -886,21 +876,36 @@ export default function NutriLensApp() {
             {/* "Tu progreso" Card (visible in mobile 'home' & always on md+) */}
             <div className={`md:block ${mobileTab === 'home' ? 'block' : 'hidden'}`}>
               <section className="nl-card p-4 sm:p-5">
-                <div className="mb-3 flex items-center justify-between">
+                <div className="mb-3 flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
                     <Activity className="h-4 w-4 text-green-400" />
                     <h2 className="font-display text-sm font-bold text-white">
                       Tu progreso
                     </h2>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => setDetailModalOpen(true)}
-                    className="inline-flex items-center gap-0.5 text-xs font-semibold text-green-400 hover:underline"
-                  >
-                    <span>Ver detalle</span>
-                    <ChevronRight className="h-3.5 w-3.5" />
-                  </button>
+                  <div className="flex items-center gap-3">
+                    {(dailyMacros.calories > 0 ||
+                      dailyMacros.protein > 0 ||
+                      dailyMacros.waterMl > 0) && (
+                      <button
+                        type="button"
+                        onClick={resetDayMacros}
+                        className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-400 transition hover:text-rose-300"
+                        title="Reiniciar progreso de hoy"
+                      >
+                        <RotateCcw className="h-3 w-3" />
+                        <span>Reiniciar</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setDetailModalOpen(true)}
+                      className="inline-flex items-center gap-0.5 text-xs font-semibold text-green-400 hover:underline"
+                    >
+                      <span>Ver detalle</span>
+                      <ChevronRight className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
                 </div>
 
                 <div className="flex flex-wrap items-center justify-between gap-4">
@@ -1334,18 +1339,33 @@ export default function NutriLensApp() {
               </button>
             </div>
 
-            {installPrompt && (
-              <button
-                type="button"
-                onClick={() => {
+            <button
+              type="button"
+              onClick={() => {
+                if (installPrompt) {
                   setMoreModalOpen(false);
                   void triggerInstallPwa();
-                }}
-                className="nl-cta-green flex w-full items-center justify-center gap-2 rounded-xl py-2.5 text-xs font-bold"
-              >
-                <Download className="h-4 w-4" />
-                Instalar App (PWA)
-              </button>
+                } else {
+                  setShowInstallGuide((v) => !v);
+                }
+              }}
+              className="nl-cta-green flex w-full items-center justify-center gap-2 rounded-xl py-2.5 text-xs font-bold"
+            >
+              <Download className="h-4 w-4" />
+              <span>Descargar / Instalar App</span>
+            </button>
+
+            {showInstallGuide && !installPrompt && (
+              <div className="nl-card-inner rounded-xl p-3 text-[11px] leading-relaxed text-slate-300">
+                <p>
+                  <strong>Android (Chrome):</strong> toca el menú <strong>⋮</strong>{' '}
+                  arriba a la derecha → <em>Instalar aplicación</em>.
+                </p>
+                <p className="mt-1">
+                  <strong>iPhone (Safari):</strong> toca{' '}
+                  <strong>Compartir</strong> → <em>Agregar a inicio</em>.
+                </p>
+              </div>
             )}
 
             <button
@@ -1510,6 +1530,23 @@ function FitProfileEditor({
 
   return (
     <div className="space-y-5">
+      <div>
+        <label className="block">
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+            Tu nombre
+          </span>
+          <input
+            type="text"
+            value={profile.userName ?? ''}
+            onChange={(e) =>
+              onUpdateProfile({ ...profile, userName: e.target.value })
+            }
+            placeholder="Ej. Hancel"
+            className="nl-card-inner mt-1.5 w-full rounded-xl px-3 py-2 text-xs text-white placeholder-slate-500 outline-none focus:border-green-500"
+          />
+        </label>
+      </div>
+
       <div>
         <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
           Objetivo

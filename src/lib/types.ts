@@ -5,6 +5,7 @@ export type ScanMode = 'label' | 'pantry';
 export type VerdictLevel = 'apto' | 'moderar' | 'evitar';
 
 export interface FitProfile {
+  userName?: string;
   goal: FitGoal;
   restrictions: string[];
   customAvoidances?: string;
