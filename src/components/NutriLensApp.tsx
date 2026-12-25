@@ -17,7 +17,6 @@ import {
   History,
   Home,
   Image as ImageIcon,
-  Leaf,
   Moon,
   MoreHorizontal,
   Plus,
@@ -462,9 +461,7 @@ export default function NutriLensApp() {
       <header className="nl-header-bar sticky top-0 z-20 border-b border-[#1F3A33] bg-[#06100E]/92 backdrop-blur-xl">
         <div className="mx-auto flex max-w-[1320px] items-center justify-between gap-3 px-4 py-3 sm:px-8">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-green-400 to-emerald-600 text-[#052e16] shadow-md shadow-green-500/20">
-              <Leaf className="h-5 w-5 fill-current" />
-            </div>
+            <TwinLeafLogo className="h-8 w-8 shrink-0" />
             <div className="flex items-center gap-2">
               <span className="font-display text-lg font-bold tracking-tight text-white sm:text-xl">
                 NutriLens-<span className="nl-brand-ai text-green-400">AI</span>
@@ -1108,15 +1105,15 @@ export default function NutriLensApp() {
             <span>Historial</span>
           </button>
 
-          {/* Central Glowing Leaf Scanner Button */}
+          {/* Central Glowing Twin-Leaf Scanner Button */}
           <div className="flex justify-center">
             <button
               type="button"
               onClick={() => void openCamera()}
               aria-label="Escanear alimento"
-              className="nl-cta-green -mt-5 flex h-13 w-13 items-center justify-center rounded-full border-4 border-[#06100E] transition active:scale-95"
+              className="-mt-5 flex h-14 w-14 items-center justify-center rounded-full border-2 border-green-400 bg-[#0A1D17] shadow-[0_0_18px_rgba(74,222,128,0.45)] transition active:scale-95"
             >
-              <Leaf className="h-6 w-6 fill-current" />
+              <TwinLeafLogo className="h-7 w-7" />
             </button>
           </div>
 
@@ -1382,6 +1379,50 @@ export default function NutriLensApp() {
         </div>
       )}
     </div>
+  );
+}
+
+function TwinLeafLogo({ className = 'h-8 w-8' }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 40 40"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      className={className}
+      aria-hidden="true"
+    >
+      <defs>
+        <linearGradient id="nl-leaf-grad" x1="6" y1="34" x2="35" y2="6" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#16A34A" />
+          <stop offset="55%" stopColor="#4ADE80" />
+          <stop offset="100%" stopColor="#86EFAC" />
+        </linearGradient>
+      </defs>
+      {/* Left smaller leaf */}
+      <path
+        d="M17.5 29C10.5 27.5 6 21.5 6 13.5C12.5 13.5 17.5 17.5 18.5 24.5"
+        fill="url(#nl-leaf-grad)"
+      />
+      <path
+        d="M10.5 18.5C13 21.5 15.5 25 17.5 29"
+        stroke="#052E16"
+        strokeWidth="1.4"
+        strokeLinecap="round"
+        strokeOpacity="0.45"
+      />
+      {/* Right main leaf */}
+      <path
+        d="M18.5 31C18.5 20.5 23.5 11.5 34.5 8C34.5 19 28.5 28.5 18.5 31Z"
+        fill="url(#nl-leaf-grad)"
+      />
+      <path
+        d="M19 30.5C22.5 23 26.5 16.5 31 12"
+        stroke="#052E16"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeOpacity="0.45"
+      />
+    </svg>
   );
 }
 
