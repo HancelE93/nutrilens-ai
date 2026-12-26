@@ -145,6 +145,7 @@ export default function NutriLensApp() {
   const [inspectedMeal, setInspectedMeal] = useState<LabelAnalysisResult | null>(
     null
   );
+  const [inspectedMealId, setInspectedMealId] = useState<string | null>(null);
   const [settingsModalOpen, setSettingsModalOpen] = useState(false);
   const [theme, setTheme] = useState<'dark' | 'light'>('dark');
 
@@ -498,6 +499,7 @@ export default function NutriLensApp() {
         'Comida registrada en tu progreso de hoy. Puedes ajustarla con el botón Editar si agregaste o quitaste algo.',
     };
     setInspectedMeal(detail);
+    setInspectedMealId(meal.id);
     setDetailModalOpen(true);
   }
 
@@ -1662,7 +1664,7 @@ export default function NutriLensApp() {
                                   {meal.time} • {meal.calories} kcal • {meal.protein}g prot
                                 </p>
                               </button>
-                              <div className="flex shrink-0 items-center gap-2">
+                              <div className="flex shrink-0 items-center">
                                 <button
                                   type="button"
                                   onClick={() => {
@@ -1679,15 +1681,6 @@ export default function NutriLensApp() {
                                 >
                                   <Pencil className="h-4 w-4" />
                                   <span>Editar</span>
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => removeDailyMeal(meal.id)}
-                                  aria-label={`Quitar ${meal.title}`}
-                                  title="Quitar de hoy"
-                                  className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-rose-500/15 hover:text-rose-400"
-                                >
-                                  <X className="h-4 w-4" />
                                 </button>
                               </div>
                             </div>
@@ -2063,6 +2056,7 @@ export default function NutriLensApp() {
                     onClick={() => {
                       setDetailModalOpen(false);
                       setInspectedMeal(null);
+                      setInspectedMealId(null);
                     }}
                     className="rounded-lg p-1.5 text-slate-400 hover:bg-white/10 hover:text-white"
                   >
@@ -2190,6 +2184,35 @@ export default function NutriLensApp() {
                         </span>
                         {modalLabelData.fitRecommendation}
                       </blockquote>
+                    )}
+
+                    {inspectedMeal && inspectedMealId && (
+                      <div className="flex items-center justify-between gap-3 border-t border-[#1F3A33]/60 pt-4">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            removeDailyMeal(inspectedMealId);
+                            setDetailModalOpen(false);
+                            setInspectedMeal(null);
+                            setInspectedMealId(null);
+                          }}
+                          className="nl-verdict-evitar inline-flex items-center gap-1.5 rounded-xl border border-rose-500/40 bg-rose-500/15 px-4 py-2 text-xs font-bold text-rose-300 transition hover:bg-rose-500/25"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                          <span>Eliminar</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDetailModalOpen(false);
+                            setInspectedMeal(null);
+                            setInspectedMealId(null);
+                          }}
+                          className="nl-card-inner rounded-xl px-4 py-2 text-xs font-semibold text-slate-200 hover:border-green-500/40"
+                        >
+                          Volver
+                        </button>
+                      </div>
                     )}
                   </div>
                 ) : pantryData ? (
