@@ -458,10 +458,13 @@ export default function NutriLensApp() {
       syncWeeklyToday(updated);
 
       setHistory((prev) => {
+        const norm = (s: string) => s.toLowerCase().trim();
         const nextHistory = prev.map((h) => {
           const matches =
             (meal.historyId && h.id === meal.historyId) ||
-            h.title.toLowerCase().trim() === meal.title.toLowerCase().trim();
+            norm(h.title) === norm(meal.title) ||
+            norm(meal.title).startsWith(norm(h.title)) ||
+            norm(h.title).startsWith(norm(meal.title));
           if (!matches) return h;
           return {
             ...h,
@@ -725,6 +728,28 @@ export default function NutriLensApp() {
       const data = (await res.json()) as AnalyzeResponse & { error?: string };
       if (!res.ok) throw new Error(data.error ?? 'Error al recalcular.');
       setResult(data);
+      if (activeHistoryId && data.labelResult) {
+        const adjusted = data.labelResult;
+        setHistory((prev) => {
+          const nextHistory = prev.map((h) =>
+            h.id === activeHistoryId
+              ? {
+                  ...h,
+                  title: adjusted.productName,
+                  verdict: adjusted.verdict,
+                  fitScore: adjusted.fitScore,
+                  macros: {
+                    calories: adjusted.macros.calories,
+                    proteinGrams: adjusted.macros.proteinGrams,
+                  },
+                  response: data,
+                }
+              : h
+          );
+          localStorage.setItem(HISTORY_KEY, JSON.stringify(nextHistory));
+          return nextHistory;
+        });
+      }
       setMultiplier(1);
       setPortionInput('1');
       setGramsInput('');
