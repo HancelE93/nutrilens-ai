@@ -459,6 +459,32 @@ export default function NutriLensApp() {
       setDailyMacros(updated);
       localStorage.setItem(DAILY_KEY, JSON.stringify(updated));
       syncWeeklyToday(updated);
+
+      setHistory((prev) => {
+        const nextHistory = prev.map((h) => {
+          const matches =
+            (meal.historyId && h.id === meal.historyId) ||
+            h.title.toLowerCase().trim() === meal.title.toLowerCase().trim();
+          if (!matches) return h;
+          return {
+            ...h,
+            title: nextMealData.productName,
+            verdict: nextMealData.verdict,
+            fitScore: nextMealData.fitScore,
+            macros: {
+              calories: nextCalories,
+              proteinGrams: nextProtein,
+            },
+            response: {
+              ...h.response,
+              labelResult: nextMealData,
+            },
+          };
+        });
+        localStorage.setItem(HISTORY_KEY, JSON.stringify(nextHistory));
+        return nextHistory;
+      });
+
       setEditingMealId(null);
       setMealAdjustNote('');
       showToast(`✓ Actualizado: ${nextCalories} kcal • ${nextProtein}g prot`);
