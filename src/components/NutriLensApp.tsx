@@ -61,6 +61,7 @@ interface DailyMealEntry {
   carbs: number;
   fat: number;
   scanMode?: 'label' | 'meal';
+  historyId?: string;
   labelSnapshot?: LabelAnalysisResult;
 }
 
@@ -341,7 +342,8 @@ export default function NutriLensApp() {
     fatGrams = 0,
     mealTitle = 'Alimento escaneado',
     mealScanMode?: 'label' | 'meal',
-    labelSnapshot?: LabelAnalysisResult
+    labelSnapshot?: LabelAnalysisResult,
+    historyId?: string
   ) {
     const todayKey = dailyMacros.dateKey || getLocalDateKey();
     const time = new Date().toLocaleTimeString([], {
@@ -357,6 +359,7 @@ export default function NutriLensApp() {
       carbs: Math.round(carbsGrams * 10) / 10,
       fat: Math.round(fatGrams * 10) / 10,
       scanMode: mealScanMode,
+      historyId,
       labelSnapshot,
     };
     const updated: DailyMacrosState = {
@@ -563,6 +566,14 @@ export default function NutriLensApp() {
   function clearHistory() {
     setHistory([]);
     localStorage.removeItem(HISTORY_KEY);
+  }
+
+  function removeHistoryItem(id: string) {
+    const next = history.filter((item) => item.id !== id);
+    setHistory(next);
+    localStorage.setItem(HISTORY_KEY, JSON.stringify(next));
+    setCompareIds((prev) => prev.filter((cid) => cid !== id));
+    showToast('Elemento quitado del historial');
   }
 
   function pushHistory(data: AnalyzeResponse, preview: string) {
@@ -1483,34 +1494,12 @@ export default function NutriLensApp() {
                     <h2 className="font-display text-sm font-bold text-white">
                       Tu progreso
                     </h2>
-                    {streakDays > 0 && (
-                      <span className="nl-verdict-apto rounded-full border border-green-500/30 bg-green-500/15 px-2 py-0.5 text-[10px] font-bold text-green-400 tabular-nums">
-                        🔥 {streakDays} día{streakDays === 1 ? '' : 's'}
-                      </span>
-                    )}
                   </div>
-                  <div className="flex items-center gap-2">
-                    {dailyBackup && (
-                      <button
-                        type="button"
-                        onClick={restoreDailyBackup}
-                        className="nl-verdict-apto inline-flex items-center gap-1 rounded-full border border-green-500/35 bg-green-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-green-400"
-                      >
-                        <RotateCcw className="h-3 w-3" />
-                        <span>Deshacer</span>
-                      </button>
-                    )}
-                    {dailyMacros.meals.length > 0 && (
-                      <button
-                        type="button"
-                        onClick={() => openMealDetail(dailyMacros.meals[0])}
-                        className="inline-flex items-center gap-0.5 text-xs font-semibold text-green-400 hover:underline"
-                      >
-                        <span>Ver detalle</span>
-                        <ChevronRight className="h-3.5 w-3.5" />
-                      </button>
-                    )}
-                  </div>
+                  {streakDays > 0 && (
+                    <span className="nl-verdict-apto shrink-0 rounded-full border border-green-500/30 bg-green-500/15 px-2.5 py-0.5 text-[11px] font-bold text-green-400 tabular-nums">
+                      🔥 {streakDays} día{streakDays === 1 ? '' : 's'}
+                    </span>
+                  )}
                 </div>
 
                 <div className="flex flex-wrap items-center justify-between gap-4">
@@ -1840,7 +1829,10 @@ export default function NutriLensApp() {
                       const isInToday = Boolean(
                         labelSnap &&
                           dailyMacros.meals.some(
-                            (m) => m.title.toLowerCase() === item.title.toLowerCase()
+                            (m) =>
+                              (m.historyId && m.historyId === item.id) ||
+                              m.title.toLowerCase().trim() ===
+                                item.title.toLowerCase().trim()
                           )
                       );
 
@@ -1905,32 +1897,48 @@ export default function NutriLensApp() {
                               )}
                             </div>
 
-                            {!compareMode && labelSnap && (
-                              isInToday ? (
-                                <span className="text-[10px] font-semibold text-green-400">
-                                  ✓ En hoy
-                                </span>
-                              ) : (
+                            {!compareMode && (
+                              <div className="flex items-center gap-1.5">
+                                {labelSnap &&
+                                  (isInToday ? (
+                                    <span className="text-[10px] font-semibold text-green-400">
+                                      ✓ En hoy
+                                    </span>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        addMacrosToDay(
+                                          labelSnap.macros.calories,
+                                          labelSnap.macros.proteinGrams,
+                                          labelSnap.macros.carbsGrams,
+                                          labelSnap.macros.fatGrams,
+                                          labelSnap.productName,
+                                          item.scanMode === 'meal' ? 'meal' : 'label',
+                                          labelSnap,
+                                          item.id
+                                        );
+                                      }}
+                                      className="nl-verdict-apto inline-flex items-center gap-1 rounded-lg border border-green-500/40 bg-green-500/15 px-2 py-1 text-[10px] font-bold text-green-300 hover:bg-green-500/25"
+                                    >
+                                      <Plus className="h-3 w-3" />
+                                      <span>Recuperar</span>
+                                    </button>
+                                  ))}
                                 <button
                                   type="button"
                                   onClick={(e) => {
                                     e.stopPropagation();
-                                    addMacrosToDay(
-                                      labelSnap.macros.calories,
-                                      labelSnap.macros.proteinGrams,
-                                      labelSnap.macros.carbsGrams,
-                                      labelSnap.macros.fatGrams,
-                                      labelSnap.productName,
-                                      item.scanMode === 'meal' ? 'meal' : 'label',
-                                      labelSnap
-                                    );
+                                    removeHistoryItem(item.id);
                                   }}
-                                  className="nl-verdict-apto inline-flex items-center gap-1 rounded-lg border border-green-500/40 bg-green-500/15 px-2 py-1 text-[10px] font-bold text-green-300 hover:bg-green-500/25"
+                                  aria-label={`Eliminar ${item.title} del historial`}
+                                  title="Eliminar del historial"
+                                  className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-500/15 hover:text-rose-400"
                                 >
-                                  <Plus className="h-3 w-3" />
-                                  <span>Recuperar</span>
+                                  <Trash2 className="h-3.5 w-3.5" />
                                 </button>
-                              )
+                              </div>
                             )}
                           </div>
                         </div>
