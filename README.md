@@ -5,7 +5,7 @@
 # NutriLens-AI
 ### Escáner Fit de Etiquetas Nutricionales y SmartPantry con Gemini Vision (PWA)
 
-Aplicación **Web & PWA instalable** diseñada para personas fitness y conscientes de su salud: escanea con cámara o galería **etiquetas del supermercado** (para recibir un **Fit Score `0–100`**, semáforo, macros escalables y alertas de ingredientes ocultos) o **ingredientes de tu nevera** (para generar recetas Fit con calorías y proteína).
+Aplicación **Web & PWA instalable** diseñada para personas fitness y conscientes de su salud: escanea con cámara o galería **etiquetas del supermercado** (para recibir un **Fit Score `0–100`**, semáforo, macros escalables y alertas de ingredientes ocultos), **platos de comida servidos** (estimación visual de calorías y macros) o **ingredientes de tu nevera** (para generar recetas Fit con calorías y proteína).
 
 <p>
   <a href="https://nutrilens-ai-jade.vercel.app/" target="_blank">
@@ -44,21 +44,27 @@ Aplicación **Web & PWA instalable** diseñada para personas fitness y conscient
   <tr>
     <td width="50%" valign="top">
       <h3>🏷️ Escáner de Etiquetas Súper</h3>
-      <p>Analiza tablas nutricionales y listas de ingredientes con <strong>Gemini Vision</strong>, devolviendo <strong>Fit Score (<code>0–100</code>)</strong>, semáforo (<em>Apto / Moderar / Evitar</em>), alertas de azúcares ocultos y multiplicador de <strong>Porciones (<code>0.5×</code> – <code>2×</code>)</strong>.</p>
+      <p>Analiza tablas nutricionales y listas de ingredientes con <strong>Gemini Vision</strong>, devolviendo <strong>Fit Score (<code>0–100</code>)</strong>, semáforo (<em>Apto / Moderar / Evitar</em>), alertas de azúcares ocultos y ajuste humano de <strong>porciones, unidades (<code>- / +</code>) o gramos (<code>g/ml</code>)</strong>.</p>
     </td>
     <td width="50%" valign="top">
-      <h3>🥗 SmartPantry (Nevera → Recetas Fit)</h3>
-      <p>Identifica alimentos frescos directamente desde una foto de tu nevera o mesa y genera <strong>3 recetas Fit</strong> con tiempo de preparación, ingredientes, pasos y macros exactos.</p>
+      <h3>🍽️ Escáner de Plato / Comida</h3>
+      <p>Toma foto a cualquier comida servida y recibe estimación de calorías, proteínas, carbs y grasas con desglose de <strong>alimentos detectados</strong>, tamaños (<em>Pequeño / Normal / Grande</em>) y <strong>nota opcional</strong> para contexto (ej. <em>"son 3 huevos"</em>, <em>"sin aceite"</em>).</p>
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <h3>🎯 Perfil Fit &amp; Calculadora de Metas</h3>
-      <p>Personaliza tu nombre, objetivo (<em>Definición, Volumen, Mantenimiento, Salud</em>), metas de calorías/proteína con calculadora <strong>Mifflin-St Jeor</strong>, restricciones plegables y alergias personalizadas.</p>
+      <h3>🥗 SmartPantry (Nevera → Recetas Fit)</h3>
+      <p>Identifica alimentos frescos directamente desde una foto de tu nevera o mesa y genera <strong>3 recetas Fit</strong> con tiempo de preparación, ingredientes, pasos y macros exactos.</p>
     </td>
     <td width="50%" valign="top">
-      <h3>📊 Progreso, Agua &amp; Comparador Fit</h3>
-      <p>Anillo circular de progreso diario, registro de proteína y <strong>Agua (<code>±250 ml</code>)</strong>, historial sin duplicados con <strong>Comparador lado a lado</strong> entre 2 productos y temas <strong>Oscuro / Claro</strong>.</p>
+      <h3>📊 Progreso 7 Días, Comidas &amp; Comparador</h3>
+      <p>Anillo de calorías con <strong>restante del día</strong>, macros diarios (<strong>Proteína, Carbs, Grasas</strong>), lista de <strong>Comidas de hoy</strong> (con opción de quitar), <strong>gráfico de últimos 7 días + racha 🔥</strong>, <strong>Agua (<code>±250 ml</code>)</strong>, comparador 2 productos y tema <strong>Oscuro / Claro</strong>.</p>
+    </td>
+  </tr>
+  <tr>
+    <td colspan="2" valign="top">
+      <h3>🎯 Perfil Fit &amp; Calculadora de Metas</h3>
+      <p>Personaliza tu nombre, objetivo (<em>Definición, Volumen, Mantenimiento, Salud</em>), metas de calorías y proteína con calculadora <strong>Mifflin-St Jeor</strong>, restricciones plegables y alergias personalizadas.</p>
     </td>
   </tr>
 </table>
@@ -119,7 +125,7 @@ Aplicación **Web & PWA instalable** diseñada para personas fitness y conscient
 
 ```mermaid
 flowchart LR
-    A["📷 Cámara / Galería"] --> B["🗜️ Compresión Canvas (<1200px)"]
+    A["📷 Cámara / Galería + Nota opcional"] --> B["🗜️ Compresión Canvas (<1200px)"]
     B --> C["⚙️ POST /api/analyze"]
     C --> D["🧠 Gemini Vision (Fallback automático 503/429)"]
     D --> E["✅ Veredicto Fit + Macros + Recetas"]
