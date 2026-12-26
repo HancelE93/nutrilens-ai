@@ -142,6 +142,9 @@ export default function NutriLensApp() {
   const [mobileTab, setMobileTab] = useState<MobileTab>('scan');
   const [profileModalOpen, setProfileModalOpen] = useState(false);
   const [detailModalOpen, setDetailModalOpen] = useState(false);
+  const [inspectedMeal, setInspectedMeal] = useState<LabelAnalysisResult | null>(
+    null
+  );
   const [settingsModalOpen, setSettingsModalOpen] = useState(false);
   const [theme, setTheme] = useState<'dark' | 'light'>('dark');
 
@@ -471,6 +474,31 @@ export default function NutriLensApp() {
     }
     setDailyBackup(snapshot);
     localStorage.setItem(DAILY_BACKUP_KEY, JSON.stringify(snapshot));
+  }
+
+  function openMealDetail(meal: DailyMealEntry) {
+    const detail: LabelAnalysisResult = meal.labelSnapshot ?? {
+      productName: meal.title,
+      brandOrType: 'Comida registrada hoy',
+      fitScore: 80,
+      verdict: 'apto',
+      verdictSummary: `${meal.title} (${meal.calories} kcal, ${meal.protein} g proteína, ${meal.carbs} g carbs, ${meal.fat} g grasas).`,
+      macros: {
+        servingSize: '1 porción',
+        calories: meal.calories,
+        proteinGrams: meal.protein,
+        carbsGrams: meal.carbs,
+        sugarGrams: 0,
+        fatGrams: meal.fat,
+        sodiumMg: 0,
+      },
+      alerts: [],
+      positives: [],
+      fitRecommendation:
+        'Comida registrada en tu progreso de hoy. Puedes ajustarla con el botón Editar si agregaste o quitaste algo.',
+    };
+    setInspectedMeal(detail);
+    setDetailModalOpen(true);
   }
 
   function restoreDailyBackup() {
@@ -1470,14 +1498,16 @@ export default function NutriLensApp() {
                         <span>Deshacer</span>
                       </button>
                     )}
-                    <button
-                      type="button"
-                      onClick={() => setDetailModalOpen(true)}
-                      className="inline-flex items-center gap-0.5 text-xs font-semibold text-green-400 hover:underline"
-                    >
-                      <span>Ver detalle</span>
-                      <ChevronRight className="h-3.5 w-3.5" />
-                    </button>
+                    {dailyMacros.meals.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => openMealDetail(dailyMacros.meals[0])}
+                        className="inline-flex items-center gap-0.5 text-xs font-semibold text-green-400 hover:underline"
+                      >
+                        <span>Ver detalle</span>
+                        <ChevronRight className="h-3.5 w-3.5" />
+                      </button>
+                    )}
                   </div>
                 </div>
 
@@ -1619,14 +1649,19 @@ export default function NutriLensApp() {
                             className="nl-card-inner rounded-xl px-3 py-2 text-xs"
                           >
                             <div className="flex items-center justify-between gap-2">
-                              <div className="min-w-0 flex-1">
-                                <p className="truncate font-medium text-white">
+                              <button
+                                type="button"
+                                onClick={() => openMealDetail(meal)}
+                                className="min-w-0 flex-1 text-left transition hover:opacity-85"
+                                title="Ver detalle de este plato"
+                              >
+                                <p className="truncate font-medium text-white underline decoration-slate-600/60 underline-offset-2">
                                   {meal.title}
                                 </p>
                                 <p className="text-[10px] text-slate-400 tabular-nums">
                                   {meal.time} • {meal.calories} kcal • {meal.protein}g prot
                                 </p>
-                              </div>
+                              </button>
                               <div className="flex shrink-0 items-center gap-2">
                                 <button
                                   type="button"
@@ -2008,113 +2043,156 @@ export default function NutriLensApp() {
       </nav>
 
       {/* Full Detail Modal (Alerts, Sugar/Sodium, Coach Fit, or Pantry Recipes) */}
-      {detailModalOpen && result && (
-        <div className="fixed inset-0 z-40 flex items-end justify-center bg-black/75 p-4 backdrop-blur-sm sm:items-center">
-          <div className="nl-modal-card max-h-[88vh] w-full max-w-2xl overflow-y-auto rounded-3xl border border-[#1F3A33] bg-[#0F1F1B] p-5 sm:p-6 shadow-2xl">
-            <div className="mb-4 flex items-center justify-between gap-3">
-              <h2 className="font-display text-lg font-bold text-white">
-                {labelData
-                  ? labelData.productName
-                  : 'Ingredientes & Recetas Fit'}
-              </h2>
-              <button
-                type="button"
-                onClick={() => setDetailModalOpen(false)}
-                className="rounded-lg p-1.5 text-slate-400 hover:bg-white/10 hover:text-white"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-
-            {labelData ? (
-              <div className="space-y-4">
-                <p className="text-sm leading-relaxed text-slate-200">
-                  {labelData.verdictSummary}
-                </p>
-
-                {labelData.detectedItems && labelData.detectedItems.length > 0 && (
-                  <div className="nl-card-inner rounded-2xl p-3">
-                    <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-green-400">
-                      Alimentos detectados en el plato
-                    </p>
-                    <div className="flex flex-wrap gap-1.5">
-                      {labelData.detectedItems.map((item) => (
-                        <span
-                          key={item}
-                          className="rounded-full border border-[#1F3A33] bg-[#081512]/70 px-2.5 py-1 text-xs text-slate-200"
-                        >
-                          {item}
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                <div className="grid grid-cols-3 gap-2.5 text-xs">
-                  <div className="nl-card-inner rounded-xl p-3">
-                    <div className="text-slate-400">Azúcares</div>
-                    <div
-                      className={`mt-1 font-bold tabular-nums ${
-                        scale(labelData.macros.sugarGrams) > 10
-                          ? 'text-rose-400'
-                          : 'text-white'
-                      }`}
-                    >
-                      {scale(labelData.macros.sugarGrams)} g
-                    </div>
-                  </div>
-                  <div className="nl-card-inner rounded-xl p-3">
-                    <div className="text-slate-400">Sodio</div>
-                    <div
-                      className={`mt-1 font-bold tabular-nums ${
-                        Math.round(labelData.macros.sodiumMg * multiplier) > 350
-                          ? 'text-amber-300'
-                          : 'text-white'
-                      }`}
-                    >
-                      {Math.round(labelData.macros.sodiumMg * multiplier)} mg
-                    </div>
-                  </div>
-                  <div className="nl-card-inner rounded-xl p-3">
-                    <div className="text-slate-400">Porción</div>
-                    <div className="mt-1 font-bold text-white tabular-nums">
-                      {labelData.macros.servingSize} ({multiplier} porción{multiplier === 1 ? '' : 'es'})
-                    </div>
-                  </div>
+      {detailModalOpen &&
+        (inspectedMeal || result) &&
+        (() => {
+          const modalLabelData = inspectedMeal ?? labelData;
+          const modalMult = inspectedMeal ? 1 : multiplier;
+          const modalScale = (v: number) => Math.round(v * modalMult * 10) / 10;
+          return (
+            <div className="fixed inset-0 z-40 flex items-end justify-center bg-black/75 p-4 backdrop-blur-sm sm:items-center">
+              <div className="nl-modal-card max-h-[88vh] w-full max-w-2xl overflow-y-auto rounded-3xl border border-[#1F3A33] bg-[#0F1F1B] p-5 sm:p-6 shadow-2xl">
+                <div className="mb-4 flex items-center justify-between gap-3">
+                  <h2 className="font-display text-lg font-bold text-white">
+                    {modalLabelData
+                      ? modalLabelData.productName
+                      : 'Ingredientes & Recetas Fit'}
+                  </h2>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDetailModalOpen(false);
+                      setInspectedMeal(null);
+                    }}
+                    className="rounded-lg p-1.5 text-slate-400 hover:bg-white/10 hover:text-white"
+                  >
+                    <X className="h-5 w-5" />
+                  </button>
                 </div>
 
-                <div>
-                  <h3 className="mb-2 flex items-center gap-1.5 font-display text-xs font-bold uppercase tracking-wider text-rose-300">
-                    <ShieldAlert className="h-4 w-4" />
-                    Alertas de ingredientes
-                  </h3>
-                  {labelData.alerts.length === 0 ? (
-                    <p className="text-xs text-green-400">
-                      ✓ Sin ingredientes críticos para tu perfil.
+                {modalLabelData ? (
+                  <div className="space-y-4">
+                    <p className="text-sm leading-relaxed text-slate-200">
+                      {modalLabelData.verdictSummary}
                     </p>
-                  ) : (
-                    <div className="space-y-2">
-                      {labelData.alerts.map((a) => (
-                        <div
-                          key={a.ingredient}
-                          className="nl-verdict-evitar rounded-xl border border-rose-500/35 bg-rose-500/10 p-3 text-xs"
-                        >
-                          <div className="font-bold">{a.ingredient}</div>
-                          <div className="mt-0.5 opacity-90">{a.reason}</div>
+
+                    {inspectedMeal && (
+                      <div className="grid grid-cols-4 gap-2 text-xs">
+                        <div className="nl-card-inner rounded-xl p-2.5 text-center">
+                          <div className="text-[10px] text-slate-400">Calorías</div>
+                          <div className="mt-0.5 font-bold text-white tabular-nums">
+                            {Math.round(modalLabelData.macros.calories)} kcal
+                          </div>
                         </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
+                        <div className="nl-card-inner rounded-xl p-2.5 text-center">
+                          <div className="text-[10px] text-slate-400">Proteínas</div>
+                          <div className="mt-0.5 font-bold text-sky-400 tabular-nums">
+                            {modalLabelData.macros.proteinGrams} g
+                          </div>
+                        </div>
+                        <div className="nl-card-inner rounded-xl p-2.5 text-center">
+                          <div className="text-[10px] text-slate-400">Carbs</div>
+                          <div className="mt-0.5 font-bold text-amber-400 tabular-nums">
+                            {modalLabelData.macros.carbsGrams} g
+                          </div>
+                        </div>
+                        <div className="nl-card-inner rounded-xl p-2.5 text-center">
+                          <div className="text-[10px] text-slate-400">Grasas</div>
+                          <div className="mt-0.5 font-bold text-violet-400 tabular-nums">
+                            {modalLabelData.macros.fatGrams} g
+                          </div>
+                        </div>
+                      </div>
+                    )}
 
-                <blockquote className="border-l-2 border-green-400 pl-3.5 text-xs leading-relaxed text-slate-200">
-                  <span className="block font-display text-[11px] font-bold uppercase tracking-wider text-green-400">
-                    Nota del Coach Fit
-                  </span>
-                  {labelData.fitRecommendation}
-                </blockquote>
-              </div>
-            ) : pantryData ? (
+                    {modalLabelData.detectedItems &&
+                      modalLabelData.detectedItems.length > 0 && (
+                        <div className="nl-card-inner rounded-2xl p-3">
+                          <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-green-400">
+                            Alimentos detectados en el plato
+                          </p>
+                          <div className="flex flex-wrap gap-1.5">
+                            {modalLabelData.detectedItems.map((item) => (
+                              <span
+                                key={item}
+                                className="rounded-full border border-[#1F3A33] bg-[#081512]/70 px-2.5 py-1 text-xs text-slate-200"
+                              >
+                                {item}
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                    <div className="grid grid-cols-3 gap-2.5 text-xs">
+                      <div className="nl-card-inner rounded-xl p-3">
+                        <div className="text-slate-400">Azúcares</div>
+                        <div
+                          className={`mt-1 font-bold tabular-nums ${
+                            modalScale(modalLabelData.macros.sugarGrams) > 10
+                              ? 'text-rose-400'
+                              : 'text-white'
+                          }`}
+                        >
+                          {modalScale(modalLabelData.macros.sugarGrams)} g
+                        </div>
+                      </div>
+                      <div className="nl-card-inner rounded-xl p-3">
+                        <div className="text-slate-400">Sodio</div>
+                        <div
+                          className={`mt-1 font-bold tabular-nums ${
+                            Math.round(modalLabelData.macros.sodiumMg * modalMult) >
+                            350
+                              ? 'text-amber-300'
+                              : 'text-white'
+                          }`}
+                        >
+                          {Math.round(modalLabelData.macros.sodiumMg * modalMult)} mg
+                        </div>
+                      </div>
+                      <div className="nl-card-inner rounded-xl p-3">
+                        <div className="text-slate-400">Porción</div>
+                        <div className="mt-1 font-bold text-white tabular-nums">
+                          {modalLabelData.macros.servingSize} ({modalMult} porción
+                          {modalMult === 1 ? '' : 'es'})
+                        </div>
+                      </div>
+                    </div>
+
+                    <div>
+                      <h3 className="mb-2 flex items-center gap-1.5 font-display text-xs font-bold uppercase tracking-wider text-rose-300">
+                        <ShieldAlert className="h-4 w-4" />
+                        Alertas de ingredientes
+                      </h3>
+                      {modalLabelData.alerts.length === 0 ? (
+                        <p className="text-xs text-green-400">
+                          ✓ Sin ingredientes críticos para tu perfil.
+                        </p>
+                      ) : (
+                        <div className="space-y-2">
+                          {modalLabelData.alerts.map((a) => (
+                            <div
+                              key={a.ingredient}
+                              className="nl-verdict-evitar rounded-xl border border-rose-500/35 bg-rose-500/10 p-3 text-xs"
+                            >
+                              <div className="font-bold">{a.ingredient}</div>
+                              <div className="mt-0.5 opacity-90">{a.reason}</div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    {modalLabelData.fitRecommendation && (
+                      <blockquote className="border-l-2 border-green-400 pl-3.5 text-xs leading-relaxed text-slate-200">
+                        <span className="block font-display text-[11px] font-bold uppercase tracking-wider text-green-400">
+                          Nota del Coach Fit
+                        </span>
+                        {modalLabelData.fitRecommendation}
+                      </blockquote>
+                    )}
+                  </div>
+                ) : pantryData ? (
               <div className="space-y-4">
                 <div className="flex flex-wrap gap-1.5">
                   {pantryData.detectedIngredients.map((ing) => (
@@ -2174,7 +2252,8 @@ export default function NutriLensApp() {
             ) : null}
           </div>
         </div>
-      )}
+          );
+        })()}
 
       {/* Fit Profile & Rules Modal */}
       {profileModalOpen && (
