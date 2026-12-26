@@ -268,9 +268,6 @@ export default function NutriLensApp() {
     window.addEventListener('beforeinstallprompt', handleInstallPrompt);
     window.addEventListener('appinstalled', handleAppInstalled);
 
-    // Load initial preset silently
-    void runSampleScan(SAMPLE_PRESETS[0], DEFAULT_PROFILE);
-
     return () => {
       stopCameraStream();
       window.removeEventListener('beforeinstallprompt', handleInstallPrompt);
@@ -1512,7 +1509,18 @@ export default function NutriLensApp() {
                     <ChevronRight className="h-4 w-4 shrink-0" />
                   </button>
                 </section>
-              ) : null}
+              ) : (
+                <section className="nl-card hidden p-6 text-center md:block">
+                  <Sparkles className="mx-auto mb-2 h-6 w-6 text-green-400" />
+                  <p className="font-display text-sm font-bold text-white">
+                    Listo para analizar
+                  </p>
+                  <p className="mt-1 text-xs text-slate-400">
+                    Toma o sube una foto de una etiqueta, plato o nevera para ver
+                    calorías, macros y tu Fit Score.
+                  </p>
+                </section>
+              )}
             </div>
 
             {/* "Tu progreso" Card (visible in mobile 'progress' & always on md+) */}
