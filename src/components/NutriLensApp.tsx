@@ -174,6 +174,7 @@ export default function NutriLensApp() {
   const [mealAdjustNote, setMealAdjustNote] = useState<string>('');
   const [mealAdjusting, setMealAdjusting] = useState(false);
   const [addedToDay, setAddedToDay] = useState(false);
+  const [activeHistoryId, setActiveHistoryId] = useState<string | null>(null);
   const [history, setHistory] = useState<ScanHistoryItem[]>([]);
   const [compareMode, setCompareMode] = useState(false);
   const [compareIds, setCompareIds] = useState<string[]>([]);
@@ -599,6 +600,8 @@ export default function NutriLensApp() {
         : undefined,
       response: data,
     };
+
+    setActiveHistoryId(item.id);
 
     setHistory((prev) => {
       const filtered = prev.filter(
@@ -1409,7 +1412,8 @@ export default function NutriLensApp() {
                                   ),
                                 },
                               }
-                            : undefined
+                            : undefined,
+                          activeHistoryId ?? undefined
                         )
                       }
                       className={`inline-flex items-center justify-center gap-1.5 rounded-full px-6 py-2 text-xs font-bold transition ${
@@ -1826,13 +1830,15 @@ export default function NutriLensApp() {
                       const chip = historyChipStyle(item);
                       const isSelectedForCompare = compareIds.includes(item.id);
                       const labelSnap = item.response.labelResult;
+                      const normTitle = (s: string) => s.toLowerCase().trim();
                       const isInToday = Boolean(
                         labelSnap &&
                           dailyMacros.meals.some(
                             (m) =>
                               (m.historyId && m.historyId === item.id) ||
-                              m.title.toLowerCase().trim() ===
-                                item.title.toLowerCase().trim()
+                              normTitle(m.title) === normTitle(item.title) ||
+                              normTitle(m.title).startsWith(normTitle(item.title)) ||
+                              normTitle(item.title).startsWith(normTitle(m.title))
                           )
                       );
 
@@ -1850,6 +1856,7 @@ export default function NutriLensApp() {
                         }
                         setScanMode(item.scanMode);
                         setResult(item.response);
+                        setActiveHistoryId(item.id);
                         if (item.previewUrl) {
                           setPreviewUrl(item.previewUrl);
                           setIsSamplePreview(true);
