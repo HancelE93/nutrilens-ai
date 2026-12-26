@@ -1808,31 +1808,48 @@ export default function NutriLensApp() {
                     {history.map((item) => {
                       const chip = historyChipStyle(item);
                       const isSelectedForCompare = compareIds.includes(item.id);
+                      const labelSnap = item.response.labelResult;
+                      const isInToday = Boolean(
+                        labelSnap &&
+                          dailyMacros.meals.some(
+                            (m) => m.title.toLowerCase() === item.title.toLowerCase()
+                          )
+                      );
+
+                      const openHistoryItem = () => {
+                        if (compareMode) {
+                          if (item.scanMode !== 'label') return;
+                          setCompareIds((prev) =>
+                            prev.includes(item.id)
+                              ? prev.filter((id) => id !== item.id)
+                              : prev.length < 2
+                              ? [...prev, item.id]
+                              : [prev[1], item.id]
+                          );
+                          return;
+                        }
+                        setScanMode(item.scanMode);
+                        setResult(item.response);
+                        if (item.previewUrl) {
+                          setPreviewUrl(item.previewUrl);
+                          setIsSamplePreview(true);
+                        }
+                        setMobileTab('scan');
+                      };
+
                       return (
-                        <button
+                        <div
                           key={item.id}
-                          type="button"
-                          onClick={() => {
-                            if (compareMode) {
-                              if (item.scanMode !== 'label') return;
-                              setCompareIds((prev) =>
-                                prev.includes(item.id)
-                                  ? prev.filter((id) => id !== item.id)
-                                  : prev.length < 2
-                                  ? [...prev, item.id]
-                                  : [prev[1], item.id]
-                              );
-                              return;
+                          onClick={openHistoryItem}
+                          role="button"
+                          tabIndex={0}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault();
+                              openHistoryItem();
                             }
-                            setScanMode(item.scanMode);
-                            setResult(item.response);
-                            if (item.previewUrl) {
-                              setPreviewUrl(item.previewUrl);
-                              setIsSamplePreview(true);
-                            }
-                            setMobileTab('scan');
                           }}
-                          className={`rounded-2xl border p-3 text-left transition ${
+                          className={`cursor-pointer rounded-2xl border p-3 text-left transition ${
                             isSelectedForCompare
                               ? 'nl-verdict-apto border-green-400 bg-green-500/15'
                               : 'nl-card-inner hover:border-green-500/50'
@@ -1846,19 +1863,49 @@ export default function NutriLensApp() {
                               {item.timestamp}
                             </span>
                           </div>
-                          <div className="mt-2 flex items-center justify-between gap-2">
-                            <span
-                              className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${chip.className}`}
-                            >
-                              {chip.label}
-                            </span>
-                            {item.fitScore !== undefined && (
-                              <span className="font-mono text-[11px] text-slate-300 tabular-nums">
-                                {item.fitScore}/100
+                          <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex items-center gap-2">
+                              <span
+                                className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${chip.className}`}
+                              >
+                                {chip.label}
                               </span>
+                              {item.fitScore !== undefined && (
+                                <span className="font-mono text-[11px] text-slate-300 tabular-nums">
+                                  {item.fitScore}/100
+                                </span>
+                              )}
+                            </div>
+
+                            {!compareMode && labelSnap && (
+                              isInToday ? (
+                                <span className="text-[10px] font-semibold text-green-400">
+                                  ✓ En hoy
+                                </span>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    addMacrosToDay(
+                                      labelSnap.macros.calories,
+                                      labelSnap.macros.proteinGrams,
+                                      labelSnap.macros.carbsGrams,
+                                      labelSnap.macros.fatGrams,
+                                      labelSnap.productName,
+                                      item.scanMode === 'meal' ? 'meal' : 'label',
+                                      labelSnap
+                                    );
+                                  }}
+                                  className="nl-verdict-apto inline-flex items-center gap-1 rounded-lg border border-green-500/40 bg-green-500/15 px-2 py-1 text-[10px] font-bold text-green-300 hover:bg-green-500/25"
+                                >
+                                  <Plus className="h-3 w-3" />
+                                  <span>Recuperar</span>
+                                </button>
+                              )
                             )}
                           </div>
-                        </button>
+                        </div>
                       );
                     })}
                   </div>
