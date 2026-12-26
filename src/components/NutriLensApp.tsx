@@ -19,6 +19,7 @@ import {
   Image as ImageIcon,
   Minus,
   Moon,
+  Pencil,
   Plus,
   RotateCcw,
   ScanLine,
@@ -38,6 +39,7 @@ import {
   FitGoal,
   FitProfile,
   FitRecipe,
+  LabelAnalysisResult,
   ScanHistoryItem,
   ScanMode,
   VerdictLevel,
@@ -57,6 +59,8 @@ interface DailyMealEntry {
   protein: number;
   carbs: number;
   fat: number;
+  scanMode?: 'label' | 'meal';
+  labelSnapshot?: LabelAnalysisResult;
 }
 
 interface DailyMacrosState {
@@ -157,6 +161,9 @@ export default function NutriLensApp() {
   const [userNote, setUserNote] = useState<string>('');
   const [adjustmentNote, setAdjustmentNote] = useState<string>('');
   const [adjusting, setAdjusting] = useState(false);
+  const [editingMealId, setEditingMealId] = useState<string | null>(null);
+  const [mealAdjustNote, setMealAdjustNote] = useState<string>('');
+  const [mealAdjusting, setMealAdjusting] = useState(false);
   const [addedToDay, setAddedToDay] = useState(false);
   const [history, setHistory] = useState<ScanHistoryItem[]>([]);
   const [compareMode, setCompareMode] = useState(false);
@@ -310,7 +317,9 @@ export default function NutriLensApp() {
     proteinGrams: number,
     carbsGrams = 0,
     fatGrams = 0,
-    mealTitle = 'Alimento escaneado'
+    mealTitle = 'Alimento escaneado',
+    mealScanMode?: 'label' | 'meal',
+    labelSnapshot?: LabelAnalysisResult
   ) {
     const todayKey = dailyMacros.dateKey || getLocalDateKey();
     const time = new Date().toLocaleTimeString([], {
@@ -325,6 +334,8 @@ export default function NutriLensApp() {
       protein: Math.round(proteinGrams * 10) / 10,
       carbs: Math.round(carbsGrams * 10) / 10,
       fat: Math.round(fatGrams * 10) / 10,
+      scanMode: mealScanMode,
+      labelSnapshot,
     };
     const updated: DailyMacrosState = {
       ...dailyMacros,
@@ -340,6 +351,96 @@ export default function NutriLensApp() {
     syncWeeklyToday(updated);
     setAddedToDay(true);
     showToast(`✓ +${entry.calories} kcal • +${entry.protein}g proteína`);
+  }
+
+  async function adjustDailyMeal(meal: DailyMealEntry, e: React.FormEvent) {
+    e.preventDefault();
+    if (!mealAdjustNote.trim() || mealAdjusting) return;
+    setMealAdjusting(true);
+    try {
+      const baseSnapshot: LabelAnalysisResult = meal.labelSnapshot ?? {
+        productName: meal.title,
+        brandOrType: 'Comida registrada hoy',
+        fitScore: 75,
+        verdict: 'apto',
+        verdictSummary: `${meal.title} (${meal.calories} kcal, ${meal.protein} g proteína).`,
+        macros: {
+          servingSize: '1 porción',
+          calories: meal.calories,
+          proteinGrams: meal.protein,
+          carbsGrams: meal.carbs,
+          sugarGrams: 0,
+          fatGrams: meal.fat,
+          sodiumMg: 0,
+        },
+        alerts: [],
+        positives: [],
+        fitRecommendation: '',
+      };
+
+      const res = await fetch('/api/analyze', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal: AbortSignal.timeout(25000),
+        body: JSON.stringify({
+          scanMode: meal.scanMode ?? 'meal',
+          previousResult: baseSnapshot,
+          adjustmentNote: mealAdjustNote.trim(),
+          profile,
+        }),
+      });
+      const data = (await res.json()) as AnalyzeResponse & { error?: string };
+      if (!res.ok || !data.labelResult) {
+        throw new Error(data.error ?? 'No se pudo recalcular la comida.');
+      }
+
+      const nextMealData = data.labelResult;
+      const nextCalories = Math.round(nextMealData.macros.calories);
+      const nextProtein = Math.round(nextMealData.macros.proteinGrams * 10) / 10;
+      const nextCarbs = Math.round(nextMealData.macros.carbsGrams * 10) / 10;
+      const nextFat = Math.round(nextMealData.macros.fatGrams * 10) / 10;
+
+      const updated: DailyMacrosState = {
+        ...dailyMacros,
+        calories: Math.max(0, dailyMacros.calories - meal.calories + nextCalories),
+        protein: Math.max(
+          0,
+          Math.round((dailyMacros.protein - meal.protein + nextProtein) * 10) / 10
+        ),
+        carbs: Math.max(
+          0,
+          Math.round((dailyMacros.carbs - meal.carbs + nextCarbs) * 10) / 10
+        ),
+        fat: Math.max(
+          0,
+          Math.round((dailyMacros.fat - meal.fat + nextFat) * 10) / 10
+        ),
+        meals: dailyMacros.meals.map((m) =>
+          m.id === meal.id
+            ? {
+                ...m,
+                title: nextMealData.productName,
+                calories: nextCalories,
+                protein: nextProtein,
+                carbs: nextCarbs,
+                fat: nextFat,
+                labelSnapshot: nextMealData,
+              }
+            : m
+        ),
+      };
+
+      setDailyMacros(updated);
+      localStorage.setItem(DAILY_KEY, JSON.stringify(updated));
+      syncWeeklyToday(updated);
+      setEditingMealId(null);
+      setMealAdjustNote('');
+      showToast(`✓ Actualizado: ${nextCalories} kcal • ${nextProtein}g prot`);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Error al ajustar comida.');
+    } finally {
+      setMealAdjusting(false);
+    }
   }
 
   function removeDailyMeal(mealId: string) {
@@ -1207,7 +1308,24 @@ export default function NutriLensApp() {
                           scaledFat,
                           labelData?.productName ??
                             pantryData?.recipes[0]?.title ??
-                            'Alimento escaneado'
+                            'Alimento escaneado',
+                          result?.scanMode === 'meal' ? 'meal' : 'label',
+                          labelData
+                            ? {
+                                ...labelData,
+                                macros: {
+                                  ...labelData.macros,
+                                  calories: scaledCalories,
+                                  proteinGrams: scaledProtein,
+                                  carbsGrams: scaledCarbs,
+                                  fatGrams: scaledFat,
+                                  sugarGrams: scale(labelData.macros.sugarGrams),
+                                  sodiumMg: Math.round(
+                                    labelData.macros.sodiumMg * multiplier
+                                  ),
+                                },
+                              }
+                            : undefined
                         )
                       }
                       className={`inline-flex items-center justify-center gap-1.5 rounded-full px-6 py-2 text-xs font-bold transition ${
@@ -1437,31 +1555,76 @@ export default function NutriLensApp() {
                     <div className="mb-2 flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-slate-400">
                       <span>Comidas de hoy ({dailyMacros.meals.length})</span>
                     </div>
-                    <div className="max-h-40 space-y-1.5 overflow-y-auto pr-1">
-                      {dailyMacros.meals.map((meal) => (
-                        <div
-                          key={meal.id}
-                          className="nl-card-inner flex items-center justify-between gap-2 rounded-xl px-3 py-1.5 text-xs"
-                        >
-                          <div className="min-w-0 flex-1">
-                            <p className="truncate font-medium text-white">
-                              {meal.title}
-                            </p>
-                            <p className="text-[10px] text-slate-400 tabular-nums">
-                              {meal.time} • {meal.calories} kcal • {meal.protein}g prot
-                            </p>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => removeDailyMeal(meal.id)}
-                            aria-label={`Quitar ${meal.title}`}
-                            title="Quitar de hoy"
-                            className="rounded-lg p-1 text-slate-400 hover:bg-rose-500/15 hover:text-rose-400"
+                    <div className="max-h-60 space-y-2 overflow-y-auto pr-1">
+                      {dailyMacros.meals.map((meal) => {
+                        const isEditing = editingMealId === meal.id;
+                        return (
+                          <div
+                            key={meal.id}
+                            className="nl-card-inner rounded-xl px-3 py-2 text-xs"
                           >
-                            <X className="h-3.5 w-3.5" />
-                          </button>
-                        </div>
-                      ))}
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="min-w-0 flex-1">
+                                <p className="truncate font-medium text-white">
+                                  {meal.title}
+                                </p>
+                                <p className="text-[10px] text-slate-400 tabular-nums">
+                                  {meal.time} • {meal.calories} kcal • {meal.protein}g prot
+                                </p>
+                              </div>
+                              <div className="flex items-center gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setEditingMealId(isEditing ? null : meal.id);
+                                    setMealAdjustNote('');
+                                  }}
+                                  aria-label={`Modificar ${meal.title}`}
+                                  title="Modificar o agregar algo a esta comida"
+                                  className={`rounded-lg p-1 transition ${
+                                    isEditing
+                                      ? 'bg-green-500/20 text-green-400'
+                                      : 'text-slate-400 hover:bg-green-500/15 hover:text-green-400'
+                                  }`}
+                                >
+                                  <Pencil className="h-3.5 w-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => removeDailyMeal(meal.id)}
+                                  aria-label={`Quitar ${meal.title}`}
+                                  title="Quitar de hoy"
+                                  className="rounded-lg p-1 text-slate-400 hover:bg-rose-500/15 hover:text-rose-400"
+                                >
+                                  <X className="h-3.5 w-3.5" />
+                                </button>
+                              </div>
+                            </div>
+
+                            {isEditing && (
+                              <form
+                                onSubmit={(e) => void adjustDailyMeal(meal, e)}
+                                className="mt-2 flex items-center gap-1.5 border-t border-[#1F3A33]/60 pt-2"
+                              >
+                                <input
+                                  type="text"
+                                  value={mealAdjustNote}
+                                  onChange={(e) => setMealAdjustNote(e.target.value)}
+                                  placeholder='Ej. "+1 rebanada de pan", "eran 4 huevos"'
+                                  className="nl-card-inner min-w-0 flex-1 rounded-lg px-2.5 py-1 text-[11px] text-white placeholder-slate-500 outline-none focus:border-green-500"
+                                />
+                                <button
+                                  type="submit"
+                                  disabled={mealAdjusting || !mealAdjustNote.trim()}
+                                  className="nl-cta-green shrink-0 rounded-lg px-2.5 py-1 text-[11px] font-bold disabled:opacity-45"
+                                >
+                                  {mealAdjusting ? '...' : 'Recalcular'}
+                                </button>
+                              </form>
+                            )}
+                          </div>
+                        );
+                      })}
                     </div>
                   </div>
                 )}
