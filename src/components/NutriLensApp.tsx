@@ -47,6 +47,7 @@ import {
 
 const PROFILE_KEY = 'nutrilens_profile_v1';
 const DAILY_KEY = 'nutrilens_daily_macros_v1';
+const DAILY_BACKUP_KEY = 'nutrilens_daily_backup_v1';
 const WEEKLY_KEY = 'nutrilens_weekly_v1';
 const HISTORY_KEY = 'nutrilens_history_v1';
 const THEME_KEY = 'nutrilens_theme_v1';
@@ -154,6 +155,9 @@ export default function NutriLensApp() {
   const [dailyMacros, setDailyMacros] = useState<DailyMacrosState>(() =>
     createEmptyDaily('')
   );
+  const [dailyBackup, setDailyBackup] = useState<DailyMacrosState | null>(null);
+  const [confirmReset, setConfirmReset] = useState(false);
+  const [toastCanUndo, setToastCanUndo] = useState(false);
   const [weeklyLog, setWeeklyLog] = useState<WeeklyLogMap>({});
   const [multiplier, setMultiplier] = useState<number>(1);
   const [portionInput, setPortionInput] = useState<string>('1');
@@ -219,6 +223,16 @@ export default function NutriLensApp() {
       }
       setWeeklyLog(parsedWeekly);
 
+      const savedBackup = localStorage.getItem(DAILY_BACKUP_KEY);
+      if (savedBackup) {
+        const parsedBackup = JSON.parse(savedBackup) as DailyMacrosState;
+        if (parsedBackup.dateKey === todayKey) {
+          setDailyBackup(parsedBackup);
+        } else {
+          localStorage.removeItem(DAILY_BACKUP_KEY);
+        }
+      }
+
       const savedHistory = localStorage.getItem(HISTORY_KEY);
       if (savedHistory) setHistory(JSON.parse(savedHistory) as ScanHistoryItem[]);
 
@@ -258,9 +272,13 @@ export default function NutriLensApp() {
     };
   }, []);
 
-  function showToast(msg: string) {
+  function showToast(msg: string, canUndo = false) {
     setToastMessage(msg);
-    setTimeout(() => setToastMessage(null), 2600);
+    setToastCanUndo(canUndo);
+    setTimeout(() => {
+      setToastMessage(null);
+      setToastCanUndo(false);
+    }, canUndo ? 5500 : 2600);
   }
 
   async function triggerInstallPwa() {
@@ -443,9 +461,32 @@ export default function NutriLensApp() {
     }
   }
 
+  function saveDailyBackup(snapshot: DailyMacrosState) {
+    if (
+      snapshot.calories === 0 &&
+      snapshot.meals.length === 0 &&
+      snapshot.waterMl === 0
+    ) {
+      return;
+    }
+    setDailyBackup(snapshot);
+    localStorage.setItem(DAILY_BACKUP_KEY, JSON.stringify(snapshot));
+  }
+
+  function restoreDailyBackup() {
+    if (!dailyBackup) return;
+    setDailyMacros(dailyBackup);
+    localStorage.setItem(DAILY_KEY, JSON.stringify(dailyBackup));
+    syncWeeklyToday(dailyBackup);
+    setDailyBackup(null);
+    localStorage.removeItem(DAILY_BACKUP_KEY);
+    showToast('✓ Progreso de hoy restaurado');
+  }
+
   function removeDailyMeal(mealId: string) {
     const target = dailyMacros.meals.find((m) => m.id === mealId);
     if (!target) return;
+    saveDailyBackup(dailyMacros);
     const updated: DailyMacrosState = {
       ...dailyMacros,
       calories: Math.max(0, Math.round(dailyMacros.calories - target.calories)),
@@ -460,7 +501,7 @@ export default function NutriLensApp() {
     setDailyMacros(updated);
     localStorage.setItem(DAILY_KEY, JSON.stringify(updated));
     syncWeeklyToday(updated);
-    showToast(`Quitado: ${target.title}`);
+    showToast(`Quitado: ${target.title}`, true);
   }
 
   function addWater(deltaMl = 250) {
@@ -480,11 +521,13 @@ export default function NutriLensApp() {
   }
 
   function resetDayMacros() {
+    saveDailyBackup(dailyMacros);
     const zero = createEmptyDaily(getLocalDateKey());
     setDailyMacros(zero);
     localStorage.setItem(DAILY_KEY, JSON.stringify(zero));
     syncWeeklyToday(zero);
-    showToast('Progreso diario reiniciado');
+    setConfirmReset(false);
+    showToast('Progreso diario reiniciado', true);
   }
 
   function clearHistory() {
@@ -1416,14 +1459,26 @@ export default function NutriLensApp() {
                       </span>
                     )}
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => setDetailModalOpen(true)}
-                    className="inline-flex items-center gap-0.5 text-xs font-semibold text-green-400 hover:underline"
-                  >
-                    <span>Ver detalle</span>
-                    <ChevronRight className="h-3.5 w-3.5" />
-                  </button>
+                  <div className="flex items-center gap-2">
+                    {dailyBackup && (
+                      <button
+                        type="button"
+                        onClick={restoreDailyBackup}
+                        className="nl-verdict-apto inline-flex items-center gap-1 rounded-full border border-green-500/35 bg-green-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-green-400"
+                      >
+                        <RotateCcw className="h-3 w-3" />
+                        <span>Deshacer</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setDetailModalOpen(true)}
+                      className="inline-flex items-center gap-0.5 text-xs font-semibold text-green-400 hover:underline"
+                    >
+                      <span>Ver detalle</span>
+                      <ChevronRight className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
                 </div>
 
                 <div className="flex flex-wrap items-center justify-between gap-4">
@@ -1572,7 +1627,7 @@ export default function NutriLensApp() {
                                   {meal.time} • {meal.calories} kcal • {meal.protein}g prot
                                 </p>
                               </div>
-                              <div className="flex items-center gap-1">
+                              <div className="flex shrink-0 items-center gap-2">
                                 <button
                                   type="button"
                                   onClick={() => {
@@ -1581,22 +1636,23 @@ export default function NutriLensApp() {
                                   }}
                                   aria-label={`Modificar ${meal.title}`}
                                   title="Modificar o agregar algo a esta comida"
-                                  className={`rounded-lg p-1 transition ${
+                                  className={`inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-[11px] font-semibold transition ${
                                     isEditing
-                                      ? 'bg-green-500/20 text-green-400'
-                                      : 'text-slate-400 hover:bg-green-500/15 hover:text-green-400'
+                                      ? 'border-green-400/60 bg-green-500/20 text-green-300'
+                                      : 'border-[#1F3A33] bg-[#081512]/50 text-green-400 hover:border-green-500/50 hover:bg-green-500/15'
                                   }`}
                                 >
-                                  <Pencil className="h-3.5 w-3.5" />
+                                  <Pencil className="h-4 w-4" />
+                                  <span>Editar</span>
                                 </button>
                                 <button
                                   type="button"
                                   onClick={() => removeDailyMeal(meal.id)}
                                   aria-label={`Quitar ${meal.title}`}
                                   title="Quitar de hoy"
-                                  className="rounded-lg p-1 text-slate-400 hover:bg-rose-500/15 hover:text-rose-400"
+                                  className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-rose-500/15 hover:text-rose-400"
                                 >
-                                  <X className="h-3.5 w-3.5" />
+                                  <X className="h-4 w-4" />
                                 </button>
                               </div>
                             </div>
@@ -1822,8 +1878,17 @@ export default function NutriLensApp() {
 
       {/* Floating Toast */}
       {toastMessage && (
-        <div className="nl-card fixed bottom-24 left-1/2 z-50 -translate-x-1/2 rounded-full px-4 py-2 text-xs font-semibold text-green-400 shadow-xl md:bottom-6">
-          {toastMessage}
+        <div className="nl-card fixed bottom-24 left-1/2 z-50 flex -translate-x-1/2 items-center gap-2.5 rounded-full px-4 py-2 text-xs font-semibold text-green-400 shadow-xl md:bottom-6">
+          <span>{toastMessage}</span>
+          {toastCanUndo && dailyBackup && (
+            <button
+              type="button"
+              onClick={restoreDailyBackup}
+              className="rounded-full bg-green-500/20 px-2.5 py-0.5 text-[11px] font-bold text-green-300 hover:bg-green-500/30"
+            >
+              Deshacer
+            </button>
+          )}
         </div>
       )}
 
@@ -2132,15 +2197,42 @@ export default function NutriLensApp() {
               )}
             </button>
 
+            {dailyBackup && (
+              <button
+                type="button"
+                onClick={() => {
+                  restoreDailyBackup();
+                  setSettingsModalOpen(false);
+                }}
+                className="nl-verdict-apto flex w-full items-center justify-between rounded-xl border border-green-500/40 bg-green-500/15 px-4 py-3 text-xs font-semibold text-green-300"
+              >
+                <span>Recuperar progreso borrado hoy</span>
+                <RotateCcw className="h-4 w-4" />
+              </button>
+            )}
+
             <button
               type="button"
               onClick={() => {
+                if (!confirmReset) {
+                  setConfirmReset(true);
+                  setTimeout(() => setConfirmReset(false), 4000);
+                  return;
+                }
                 resetDayMacros();
                 setSettingsModalOpen(false);
               }}
-              className="nl-card-inner flex w-full items-center justify-between rounded-xl px-4 py-3 text-xs font-semibold text-rose-300"
+              className={`nl-card-inner flex w-full items-center justify-between rounded-xl px-4 py-3 text-xs font-semibold transition ${
+                confirmReset
+                  ? 'border-rose-500/60 bg-rose-500/15 text-rose-200'
+                  : 'text-rose-300'
+              }`}
             >
-              <span>Reiniciar progreso de hoy</span>
+              <span>
+                {confirmReset
+                  ? '¿Seguro? Toca otra vez para reiniciar'
+                  : 'Reiniciar progreso de hoy'}
+              </span>
               <RotateCcw className="h-4 w-4" />
             </button>
 
