@@ -459,13 +459,15 @@ export default function NutriLensApp() {
 
       setHistory((prev) => {
         const norm = (s: string) => s.toLowerCase().trim();
-        const nextHistory = prev.map((h) => {
-          const matches =
+        let matched = false;
+        const mapped = prev.map((h) => {
+          const isMatch =
             (meal.historyId && h.id === meal.historyId) ||
             norm(h.title) === norm(meal.title) ||
             norm(meal.title).startsWith(norm(h.title)) ||
             norm(h.title).startsWith(norm(meal.title));
-          if (!matches) return h;
+          if (!isMatch) return h;
+          matched = true;
           return {
             ...h,
             title: nextMealData.productName,
@@ -481,6 +483,30 @@ export default function NutriLensApp() {
             },
           };
         });
+
+        const nextHistory: ScanHistoryItem[] = matched
+          ? mapped
+          : [
+              {
+                id: meal.historyId ?? `scan-${Date.now()}`,
+                timestamp: meal.time,
+                scanMode: meal.scanMode ?? 'meal',
+                title: nextMealData.productName,
+                verdict: nextMealData.verdict,
+                fitScore: nextMealData.fitScore,
+                macros: {
+                  calories: nextCalories,
+                  proteinGrams: nextProtein,
+                },
+                response: {
+                  scanMode: meal.scanMode ?? 'meal',
+                  engine: data.engine,
+                  labelResult: nextMealData,
+                },
+              },
+              ...mapped,
+            ].slice(0, 12);
+
         localStorage.setItem(HISTORY_KEY, JSON.stringify(nextHistory));
         return nextHistory;
       });
@@ -1746,7 +1772,7 @@ export default function NutriLensApp() {
                                   type="text"
                                   value={mealAdjustNote}
                                   onChange={(e) => setMealAdjustNote(e.target.value)}
-                                  placeholder='Ej. "+1 rebanada de pan", "eran 4 huevos"'
+                                  placeholder='Ej. "+1 pan", "sin queso", "quitar 1 huevo"'
                                   className="nl-card-inner min-w-0 flex-1 rounded-lg px-2.5 py-1 text-[11px] text-white placeholder-slate-500 outline-none focus:border-green-500"
                                 />
                                 <button
