@@ -191,48 +191,159 @@ Responde ÚNICAMENTE con un objeto JSON válido (sin markdown ni texto extra) co
     'gemini-3.1-flash-lite',
   ];
 
-  const payload = {
-    contents: [
-      {
-        role: 'user',
-        parts: [
-          { text: prompt },
-          {
-            inline_data: {
-              mime_type: mimeType,
-              data: base64Data,
-            },
-          },
-        ],
+  async function callGeminiJson<T>(
+    apiKey: string,
+    parts: Array<{ text: string } | { inline_data: { mime_type: string; data: string } }>
+  ): Promise<T> {
+    const payload = {
+      contents: [{ role: 'user', parts }],
+      generationConfig: {
+        temperature: 0.2,
+        responseMimeType: 'application/json',
       },
-    ],
+    };
+
+    let res: { status: number; body: string } | null = null;
+    for (const model of VISION_MODELS) {
+      res = await postJsonIpv4(
+        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`,
+        payload
+      );
+      if (res.status >= 200 && res.status < 300) {
+        break;
+      }
+      if (res.status !== 503 && res.status !== 429) {
+        break;
+      }
+    }
+
+    if (!res || res.status < 200 || res.status >= 300) {
+      if (res?.status === 503 || res?.status === 429) {
+        throw new Error(
+          'Gemini Vision está con alta demanda temporal en este momento. Intenta escanear de nuevo en unos segundos.'
+        );
+      }
+      throw new Error(`Gemini Vision error (${res?.status ?? 500}): ${res?.body ?? ''}`);
+    }
+
+    const data = JSON.parse(res.body) as {
+      candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+    };
+    const raw = data.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+    if (!raw) {
+      throw new Error('Gemini Vision no devolvió contenido analizable.');
+    }
+
+    const cleaned = raw
+      .replace(/^```json\s*/i, '')
+      .replace(/^```\s*/i, '')
+      .replace(/```$/i, '')
+      .trim();
+
+    return JSON.parse(cleaned) as T;
+  }
+
+  return callGeminiJson<LabelAnalysisResult | PantryAnalysisResult>(apiKey, [
+    { text: prompt },
+    {
+      inline_data: {
+        mime_type: mimeType,
+        data: base64Data,
+      },
+    },
+  ]);
+}
+
+export async function adjustAnalysisWithGemini(
+  scanMode: 'label' | 'meal',
+  previousResult: LabelAnalysisResult,
+  adjustmentNote: string,
+  profile: FitProfile
+): Promise<LabelAnalysisResult> {
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) {
+    throw new Error('GEMINI_API_KEY is not configured.');
+  }
+
+  const restrictionsText =
+    profile.restrictions.length > 0
+      ? profile.restrictions.join(', ')
+      : 'Ninguna restricción específica';
+  const avoidancesText = profile.customAvoidances?.trim()
+    ? profile.customAvoidances.trim()
+    : 'Ninguna alergia o ingrediente adicional especificado';
+
+  const prompt = `Eres NutriLens AI. El usuario ya analizó un ${
+    scanMode === 'meal' ? 'plato de comida' : 'producto'
+  } y ahora quiere ajustarlo con un comentario adicional (por ejemplo: agregar otro alimento, quitar algo o corregir cantidades).
+
+Resultado actual:
+${JSON.stringify(previousResult)}
+
+Ajuste solicitado por el usuario:
+"${adjustmentNote.trim()}"
+
+Perfil del usuario:
+- Objetivo Fit: ${goalDescription(profile.goal)}
+- Restricciones: ${restrictionsText}
+- Alergias o ingredientes a evitar: ${avoidancesText}
+
+Recalcula de forma realista todos los macros, el Fit Score, el veredicto, los alimentos detectados (si aplica), alertas y recomendación aplicando exactamente el ajuste pedido.
+Responde ÚNICAMENTE con un objeto JSON válido (sin markdown ni texto extra) con esta estructura exacta:
+{
+  "productName": "string",
+  "brandOrType": "string",
+  "fitScore": number (0 a 100),
+  "verdict": "apto" | "moderar" | "evitar",
+  "verdictSummary": "string (máx 2 frases claras)",
+  "macros": {
+    "servingSize": "string",
+    "calories": number,
+    "proteinGrams": number,
+    "carbsGrams": number,
+    "sugarGrams": number,
+    "fatGrams": number,
+    "sodiumMg": number
+  },
+  "detectedItems": ["string"],
+  "alerts": [
+    { "ingredient": "string", "severity": "high" | "medium", "reason": "string" }
+  ],
+  "positives": ["string"],
+  "fitRecommendation": "string"
+}`;
+
+  const payload = {
+    contents: [{ role: 'user', parts: [{ text: prompt }] }],
     generationConfig: {
       temperature: 0.2,
       responseMimeType: 'application/json',
     },
   };
 
+  const MODELS = [
+    'gemini-3.5-flash-lite',
+    'gemini-3.5-flash',
+    'gemini-3.1-flash-lite',
+  ];
+
   let res: { status: number; body: string } | null = null;
-  for (const model of VISION_MODELS) {
+  for (const model of MODELS) {
     res = await postJsonIpv4(
       `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`,
       payload
     );
-    if (res.status >= 200 && res.status < 300) {
-      break;
-    }
-    if (res.status !== 503 && res.status !== 429) {
-      break;
-    }
+    if (res.status >= 200 && res.status < 300) break;
+    if (res.status !== 503 && res.status !== 429) break;
   }
 
   if (!res || res.status < 200 || res.status >= 300) {
     if (res?.status === 503 || res?.status === 429) {
       throw new Error(
-        'Gemini Vision está con alta demanda temporal en este momento. Intenta escanear de nuevo en unos segundos.'
+        'Gemini está con alta demanda temporal en este momento. Intenta de nuevo en unos segundos.'
       );
     }
-    throw new Error(`Gemini Vision error (${res?.status ?? 500}): ${res?.body ?? ''}`);
+    throw new Error(`Gemini error (${res?.status ?? 500}): ${res?.body ?? ''}`);
   }
 
   const data = JSON.parse(res.body) as {
@@ -240,7 +351,7 @@ Responde ÚNICAMENTE con un objeto JSON válido (sin markdown ni texto extra) co
   };
   const raw = data.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
   if (!raw) {
-    throw new Error('Gemini Vision no devolvió contenido analizable.');
+    throw new Error('Gemini no devolvió contenido analizable.');
   }
 
   const cleaned = raw
@@ -249,5 +360,5 @@ Responde ÚNICAMENTE con un objeto JSON válido (sin markdown ni texto extra) co
     .replace(/```$/i, '')
     .trim();
 
-  return JSON.parse(cleaned) as LabelAnalysisResult | PantryAnalysisResult;
+  return JSON.parse(cleaned) as LabelAnalysisResult;
 }

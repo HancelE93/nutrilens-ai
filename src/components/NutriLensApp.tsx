@@ -155,6 +155,8 @@ export default function NutriLensApp() {
   const [portionInput, setPortionInput] = useState<string>('1');
   const [gramsInput, setGramsInput] = useState<string>('');
   const [userNote, setUserNote] = useState<string>('');
+  const [adjustmentNote, setAdjustmentNote] = useState<string>('');
+  const [adjusting, setAdjusting] = useState(false);
   const [addedToDay, setAddedToDay] = useState(false);
   const [history, setHistory] = useState<ScanHistoryItem[]>([]);
   const [compareMode, setCompareMode] = useState(false);
@@ -489,6 +491,39 @@ export default function NutriLensApp() {
       setError(err instanceof Error ? err.message : 'Error procesando la imagen.');
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function adjustCurrentResult(e: React.FormEvent) {
+    e.preventDefault();
+    if (!labelData || !adjustmentNote.trim() || adjusting) return;
+    setAdjusting(true);
+    setError(null);
+    try {
+      const res = await fetch('/api/analyze', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal: AbortSignal.timeout(25000),
+        body: JSON.stringify({
+          scanMode: result?.scanMode === 'meal' ? 'meal' : 'label',
+          previousResult: labelData,
+          adjustmentNote: adjustmentNote.trim(),
+          profile,
+        }),
+      });
+      const data = (await res.json()) as AnalyzeResponse & { error?: string };
+      if (!res.ok) throw new Error(data.error ?? 'Error al recalcular.');
+      setResult(data);
+      setMultiplier(1);
+      setPortionInput('1');
+      setGramsInput('');
+      setAddedToDay(false);
+      setAdjustmentNote('');
+      showToast('✓ Resultado actualizado con tu ajuste');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Error recalculando.');
+    } finally {
+      setAdjusting(false);
     }
   }
 
@@ -1191,6 +1226,29 @@ export default function NutriLensApp() {
                         </>
                       )}
                     </button>
+
+                    {labelData && (
+                      <form
+                        onSubmit={(e) => void adjustCurrentResult(e)}
+                        className="flex w-full items-center gap-2 pt-1"
+                      >
+                        <input
+                          type="text"
+                          value={adjustmentNote}
+                          onChange={(e) => setAdjustmentNote(e.target.value)}
+                          placeholder='Ajustar plato (ej. "+1 rebanada de pan", "sin queso")'
+                          className="nl-card-inner min-w-0 flex-1 rounded-xl px-3 py-1.5 text-xs text-white placeholder-slate-500 outline-none focus:border-green-500"
+                        />
+                        <button
+                          type="submit"
+                          disabled={adjusting || !adjustmentNote.trim()}
+                          className="nl-card-inner inline-flex shrink-0 items-center gap-1 rounded-xl px-3 py-1.5 text-xs font-semibold text-green-400 transition hover:border-green-500/50 disabled:opacity-45"
+                        >
+                          <Sparkles className="h-3.5 w-3.5" />
+                          <span>{adjusting ? 'Ajustando...' : 'Recalcular'}</span>
+                        </button>
+                      </form>
+                    )}
                   </div>
 
                   {/* Verdict Pill Banner with Arrow > */}

@@ -1,5 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { analyzeImageWithGemini } from '@/lib/gemini-vision';
+import {
+  adjustAnalysisWithGemini,
+  analyzeImageWithGemini,
+} from '@/lib/gemini-vision';
 import { SAMPLE_PRESETS } from '@/lib/sample-scans';
 import {
   AnalyzeResponse,
@@ -14,6 +17,8 @@ interface AnalyzeRequestBody {
   sampleId?: string;
   imageDataUrl?: string;
   userNote?: string;
+  previousResult?: LabelAnalysisResult;
+  adjustmentNote?: string;
   profile?: FitProfile;
 }
 
@@ -65,6 +70,40 @@ export async function POST(req: NextRequest) {
         };
         return NextResponse.json(res);
       }
+    }
+
+    // 1b. Text-based adjustment of an existing label/meal result
+    if (body.previousResult && body.adjustmentNote?.trim()) {
+      const adjustMode: 'label' | 'meal' =
+        scanMode === 'meal' ? 'meal' : 'label';
+      if (process.env.GEMINI_API_KEY) {
+        const adjusted = await adjustAnalysisWithGemini(
+          adjustMode,
+          body.previousResult,
+          body.adjustmentNote,
+          profile
+        );
+        const res: AnalyzeResponse = {
+          scanMode: adjustMode,
+          engine: 'gemini-vision',
+          labelResult: adjusted,
+        };
+        return NextResponse.json(res);
+      }
+
+      const res: AnalyzeResponse = {
+        scanMode: adjustMode,
+        engine: 'demo',
+        labelResult: {
+          ...body.previousResult,
+          verdictSummary: `${body.previousResult.verdictSummary} (Ajuste "${body.adjustmentNote.trim()}" aplicado en Modo Demo; agrega GEMINI_API_KEY para recálculo real).`,
+          detectedItems: [
+            ...(body.previousResult.detectedItems ?? []),
+            body.adjustmentNote.trim(),
+          ],
+        },
+      };
+      return NextResponse.json(res);
     }
 
     // 2. Real uploaded / camera photo
