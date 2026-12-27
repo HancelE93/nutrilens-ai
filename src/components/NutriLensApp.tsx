@@ -86,6 +86,29 @@ function getLocalDateKey(date = new Date()): string {
 
 const WEEKDAY_SHORT = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
 
+function detectWaterBottleMl(
+  label: LabelAnalysisResult | undefined
+): number | null {
+  if (!label || label.macros.calories > 15) return null;
+  const text = `${label.productName} ${label.brandOrType}`;
+  if (!/\b(agua|water)\b/i.test(text)) return null;
+
+  const source = `${label.macros.servingSize} ${label.productName}`;
+  const literMatch = source.match(
+    /(\d+(?:[.,]\d+)?)\s*(l|lt|lts|litro|litros)\b/i
+  );
+  if (literMatch) {
+    const val = Number(literMatch[1].replace(',', '.'));
+    if (Number.isFinite(val) && val > 0) return Math.round(val * 1000);
+  }
+  const mlMatch = source.match(/(\d+(?:[.,]\d+)?)\s*ml\b/i);
+  if (mlMatch) {
+    const val = Number(mlMatch[1].replace(',', '.'));
+    if (Number.isFinite(val) && val > 0) return Math.round(val);
+  }
+  return 500;
+}
+
 function createEmptyDaily(dateKey: string): DailyMacrosState {
   return {
     dateKey,
@@ -162,6 +185,9 @@ export default function NutriLensApp() {
   );
   const [dailyBackup, setDailyBackup] = useState<DailyMacrosState | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
+  const [showCustomWater, setShowCustomWater] = useState(false);
+  const [customWaterInput, setCustomWaterInput] = useState('1');
+  const [customWaterUnit, setCustomWaterUnit] = useState<'L' | 'ml'>('L');
   const [toastCanUndo, setToastCanUndo] = useState(false);
   const [weeklyLog, setWeeklyLog] = useState<WeeklyLogMap>({});
   const [multiplier, setMultiplier] = useState<number>(1);
@@ -920,6 +946,10 @@ export default function NutriLensApp() {
   const baseServing = labelData
     ? parseServingAmount(labelData.macros.servingSize)
     : null;
+  const detectedWaterMl = detectWaterBottleMl(labelData);
+  const scaledWaterMl = detectedWaterMl
+    ? Math.max(50, Math.round(detectedWaterMl * multiplier))
+    : null;
 
   function applyPortionMultiplier(nextMult: number, labelOverride?: string) {
     const clamped = Math.max(0.1, Math.min(20, Math.round(nextMult * 100) / 100));
@@ -1459,53 +1489,74 @@ export default function NutriLensApp() {
                       </span>
                     )}
 
-                    <button
-                      type="button"
-                      onClick={() =>
-                        addMacrosToDay(
-                          scaledCalories,
-                          scaledProtein,
-                          scaledCarbs,
-                          scaledFat,
-                          labelData?.productName ??
-                            pantryData?.recipes[0]?.title ??
-                            'Alimento escaneado',
-                          result?.scanMode === 'meal' ? 'meal' : 'label',
-                          labelData
-                            ? {
-                                ...labelData,
-                                macros: {
-                                  ...labelData.macros,
-                                  calories: scaledCalories,
-                                  proteinGrams: scaledProtein,
-                                  carbsGrams: scaledCarbs,
-                                  fatGrams: scaledFat,
-                                  sugarGrams: scale(labelData.macros.sugarGrams),
-                                  sodiumMg: Math.round(
-                                    labelData.macros.sodiumMg * multiplier
-                                  ),
-                                },
-                              }
-                            : undefined,
-                          activeHistoryId ?? undefined
-                        )
-                      }
-                      className={`inline-flex items-center justify-center gap-1.5 rounded-full px-6 py-2 text-xs font-bold transition ${
-                        addedToDay
-                          ? 'nl-verdict-apto border border-green-500/40 bg-green-500/15 text-green-400'
-                          : 'nl-cta-green'
-                      }`}
-                    >
-                      {addedToDay ? (
-                        <>
-                          <CheckCircle2 className="h-3.5 w-3.5" /> Sumado a mi día
-                        </>
-                      ) : (
-                        <>
-                          <Plus className="h-3.5 w-3.5" /> Sumar a mi día
-                        </>
+                    <div className="flex flex-wrap items-center justify-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          addMacrosToDay(
+                            scaledCalories,
+                            scaledProtein,
+                            scaledCarbs,
+                            scaledFat,
+                            labelData?.productName ??
+                              pantryData?.recipes[0]?.title ??
+                              'Alimento escaneado',
+                            result?.scanMode === 'meal' ? 'meal' : 'label',
+                            labelData
+                              ? {
+                                  ...labelData,
+                                  macros: {
+                                    ...labelData.macros,
+                                    calories: scaledCalories,
+                                    proteinGrams: scaledProtein,
+                                    carbsGrams: scaledCarbs,
+                                    fatGrams: scaledFat,
+                                    sugarGrams: scale(labelData.macros.sugarGrams),
+                                    sodiumMg: Math.round(
+                                      labelData.macros.sodiumMg * multiplier
+                                    ),
+                                  },
+                                }
+                              : undefined,
+                            activeHistoryId ?? undefined
+                          )
+                        }
+                        className={`inline-flex items-center justify-center gap-1.5 rounded-full px-6 py-2 text-xs font-bold transition ${
+                          addedToDay
+                            ? 'nl-verdict-apto border border-green-500/40 bg-green-500/15 text-green-400'
+                            : 'nl-cta-green'
+                        }`}
+                      >
+                        {addedToDay ? (
+                          <>
+                            <CheckCircle2 className="h-3.5 w-3.5" /> Sumado a mi día
+                          </>
+                        ) : (
+                          <>
+                            <Plus className="h-3.5 w-3.5" /> Sumar a mi día
+                          </>
+                        )}
+                      </button>
+
+                      {scaledWaterMl && (
+                        <button
+                          type="button"
+                          onClick={() => addWater(scaledWaterMl)}
+                          className="inline-flex items-center justify-center gap-1.5 rounded-full border border-sky-400/40 bg-sky-500/15 px-4 py-2 text-xs font-bold text-sky-300 transition hover:bg-sky-500/25"
+                        >
+                          <Droplets className="h-3.5 w-3.5" />
+                          <span>
+                            + Sumar a Agua (
+                            {scaledWaterMl >= 1000
+                              ? `${(scaledWaterMl / 1000).toFixed(
+                                  scaledWaterMl % 1000 === 0 ? 0 : 1
+                                )} L`
+                              : `${scaledWaterMl} ml`}
+                            )
+                          </span>
+                        </button>
                       )}
-                    </button>
+                    </div>
 
                     {labelData && (
                       <form
@@ -1649,37 +1700,119 @@ export default function NutriLensApp() {
                     </div>
                   </div>
 
-                  {/* Water Quick Action */}
-                  <div className="flex items-center gap-3 border-l border-[#1F3A33]/60 pl-4">
-                    <div>
-                      <div className="flex items-center gap-1 text-[11px] text-slate-400">
-                        <Droplets className="h-3 w-3 text-sky-400" />
-                        <span>Agua</span>
+                  {/* Water Quick Actions + Custom Liters/ml */}
+                  <div className="w-full border-t border-[#1F3A33]/60 pt-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <div className="flex items-center gap-1.5 text-[11px] text-slate-400">
+                          <Droplets className="h-3.5 w-3.5 text-sky-400" />
+                          <span>Agua hoy</span>
+                          <span className="font-display font-bold text-white tabular-nums">
+                            {(dailyMacros.waterMl / 1000).toFixed(2)} / 2.50 L
+                          </span>
+                        </div>
+                        <div className="mt-1 h-1.5 w-36 overflow-hidden rounded-full bg-slate-700/40">
+                          <div
+                            className="h-full rounded-full bg-sky-400 transition-all duration-300"
+                            style={{
+                              width: `${Math.min(
+                                100,
+                                Math.round((dailyMacros.waterMl / 2500) * 100)
+                              )}%`,
+                            }}
+                          />
+                        </div>
                       </div>
-                      <div className="mt-0.5 flex items-center gap-1.5">
-                        <span className="font-display text-xs font-bold text-white tabular-nums">
-                          {(dailyMacros.waterMl / 1000).toFixed(2)} L
-                        </span>
+
+                      <div className="flex flex-wrap items-center gap-1.5">
                         {dailyMacros.waterMl > 0 && (
                           <button
                             type="button"
                             onClick={() => addWater(-250)}
                             title="Restar 250 ml de agua"
-                            className="nl-card-inner rounded-md p-1 text-slate-400 hover:text-white"
+                            className="nl-card-inner rounded-lg p-1.5 text-slate-400 hover:text-white"
                           >
                             <Minus className="h-3 w-3" />
                           </button>
                         )}
+                        {[
+                          { label: '+250ml', ml: 250 },
+                          { label: '+500ml', ml: 500 },
+                          { label: '+1L', ml: 1000 },
+                        ].map((w) => (
+                          <button
+                            key={w.label}
+                            type="button"
+                            onClick={() => addWater(w.ml)}
+                            className="nl-card-inner rounded-lg px-2 py-1 font-mono text-[10px] font-semibold text-sky-400 hover:border-sky-400/50"
+                          >
+                            {w.label}
+                          </button>
+                        ))}
                         <button
                           type="button"
-                          onClick={() => addWater(250)}
-                          title="Sumar 250 ml de agua"
-                          className="nl-card-inner rounded-md px-1.5 py-0.5 font-mono text-[10px] font-semibold text-sky-400 hover:border-sky-400/50"
+                          onClick={() => setShowCustomWater((v) => !v)}
+                          className={`nl-card-inner rounded-lg px-2 py-1 text-[10px] font-semibold transition ${
+                            showCustomWater
+                              ? 'border-sky-400/60 bg-sky-500/15 text-sky-300'
+                              : 'text-slate-300 hover:border-sky-400/50'
+                          }`}
                         >
-                          +250ml
+                          Otro
                         </button>
                       </div>
                     </div>
+
+                    {showCustomWater && (
+                      <form
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          const val = Number(customWaterInput.replace(',', '.'));
+                          if (!Number.isFinite(val) || val <= 0) return;
+                          const ml =
+                            customWaterUnit === 'L'
+                              ? Math.round(val * 1000)
+                              : Math.round(val);
+                          addWater(ml);
+                          setShowCustomWater(false);
+                        }}
+                        className="mt-2.5 flex items-center gap-2"
+                      >
+                        <input
+                          type="number"
+                          inputMode="decimal"
+                          step="any"
+                          min={0.05}
+                          max={5000}
+                          value={customWaterInput}
+                          onChange={(e) => setCustomWaterInput(e.target.value)}
+                          placeholder={customWaterUnit === 'L' ? 'Ej. 1.5' : 'Ej. 750'}
+                          className="nl-card-inner w-24 rounded-lg px-2.5 py-1 text-xs text-white tabular-nums outline-none focus:border-sky-400"
+                        />
+                        <div className="nl-card-inner inline-flex rounded-lg p-0.5 text-[11px]">
+                          {(['L', 'ml'] as const).map((unit) => (
+                            <button
+                              key={unit}
+                              type="button"
+                              onClick={() => setCustomWaterUnit(unit)}
+                              className={`rounded-md px-2 py-0.5 font-semibold ${
+                                customWaterUnit === unit
+                                  ? 'bg-sky-500/25 text-sky-300'
+                                  : 'text-slate-400'
+                              }`}
+                            >
+                              {unit}
+                            </button>
+                          ))}
+                        </div>
+                        <button
+                          type="submit"
+                          className="rounded-lg bg-sky-500 px-3 py-1 text-[11px] font-bold text-slate-950 hover:bg-sky-400"
+                        >
+                          Sumar
+                        </button>
+                      </form>
+                    )}
                   </div>
                 </div>
 
