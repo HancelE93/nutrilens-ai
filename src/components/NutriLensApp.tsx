@@ -75,7 +75,16 @@ interface DailyMacrosState {
   meals: DailyMealEntry[];
 }
 
-type WeeklyLogMap = Record<string, { calories: number; protein: number }>;
+interface WeeklyDaySummary {
+  calories: number;
+  protein: number;
+  carbs?: number;
+  fat?: number;
+  waterMl?: number;
+  meals?: DailyMealEntry[];
+}
+
+type WeeklyLogMap = Record<string, WeeklyDaySummary>;
 
 function getLocalDateKey(date = new Date()): string {
   const y = date.getFullYear();
@@ -188,6 +197,7 @@ export default function NutriLensApp() {
   const [showCustomWater, setShowCustomWater] = useState(false);
   const [customWaterInput, setCustomWaterInput] = useState('1');
   const [customWaterUnit, setCustomWaterUnit] = useState<'L' | 'ml'>('L');
+  const [selectedWeekDayKey, setSelectedWeekDayKey] = useState<string | null>(null);
   const [toastCanUndo, setToastCanUndo] = useState(false);
   const [weeklyLog, setWeeklyLog] = useState<WeeklyLogMap>({});
   const [multiplier, setMultiplier] = useState<number>(1);
@@ -229,10 +239,18 @@ export default function NutriLensApp() {
       if (savedDaily) {
         const parsed = JSON.parse(savedDaily) as Partial<DailyMacrosState>;
         if (parsed.dateKey && parsed.dateKey !== todayKey) {
-          if ((parsed.calories ?? 0) > 0) {
+          if (
+            (parsed.calories ?? 0) > 0 ||
+            (parsed.waterMl ?? 0) > 0 ||
+            (parsed.meals?.length ?? 0) > 0
+          ) {
             parsedWeekly[parsed.dateKey] = {
               calories: parsed.calories ?? 0,
               protein: parsed.protein ?? 0,
+              carbs: parsed.carbs ?? 0,
+              fat: parsed.fat ?? 0,
+              waterMl: parsed.waterMl ?? 0,
+              meals: Array.isArray(parsed.meals) ? parsed.meals : [],
             };
             localStorage.setItem(WEEKLY_KEY, JSON.stringify(parsedWeekly));
           }
@@ -353,7 +371,14 @@ export default function NutriLensApp() {
     const key = nextDaily.dateKey || getLocalDateKey();
     const nextWeekly: WeeklyLogMap = {
       ...weeklyLog,
-      [key]: { calories: nextDaily.calories, protein: nextDaily.protein },
+      [key]: {
+        calories: nextDaily.calories,
+        protein: nextDaily.protein,
+        carbs: nextDaily.carbs,
+        fat: nextDaily.fat,
+        waterMl: nextDaily.waterMl,
+        meals: nextDaily.meals,
+      },
     };
     setWeeklyLog(nextWeekly);
     localStorage.setItem(WEEKLY_KEY, JSON.stringify(nextWeekly));
@@ -625,6 +650,7 @@ export default function NutriLensApp() {
     };
     setDailyMacros(updated);
     localStorage.setItem(DAILY_KEY, JSON.stringify(updated));
+    syncWeeklyToday(updated);
     showToast(
       deltaMl > 0
         ? `💧 +${deltaMl} ml de agua registrados`
@@ -919,15 +945,22 @@ export default function NutriLensApp() {
     const d = new Date();
     d.setDate(d.getDate() - (6 - idx));
     const key = getLocalDateKey(d);
-    const calories =
-      idx === 6 ? dailyMacros.calories : weeklyLog[key]?.calories ?? 0;
+    const saved = weeklyLog[key];
+    const isToday = idx === 6;
     return {
       key,
       label: WEEKDAY_SHORT[d.getDay()],
-      calories,
-      isToday: idx === 6,
+      calories: isToday ? dailyMacros.calories : saved?.calories ?? 0,
+      protein: isToday ? dailyMacros.protein : saved?.protein ?? 0,
+      carbs: isToday ? dailyMacros.carbs : saved?.carbs ?? 0,
+      fat: isToday ? dailyMacros.fat : saved?.fat ?? 0,
+      waterMl: isToday ? dailyMacros.waterMl : saved?.waterMl ?? 0,
+      meals: isToday ? dailyMacros.meals : saved?.meals ?? [],
+      isToday,
     };
   });
+  const selectedWeekDay =
+    last7Days.find((d) => d.key === selectedWeekDayKey) ?? null;
 
   let streakDays = 0;
   for (let i = last7Days.length - 1; i >= 0; i--) {
@@ -1924,11 +1957,11 @@ export default function NutriLensApp() {
                   </div>
                 )}
 
-                {/* 7-Day Mini Chart */}
+                {/* 7-Day Mini Chart (Clickable per day) */}
                 <div className="mt-4 border-t border-[#1F3A33]/60 pt-3">
                   <div className="mb-2 flex items-center justify-between text-[11px] text-slate-400">
                     <span className="font-semibold uppercase tracking-wider">
-                      Últimos 7 días
+                      Últimos 7 días (toca un día)
                     </span>
                     <span className="tabular-nums">
                       Meta: {profile.dailyCalorieTarget.toLocaleString('en-US')} kcal
@@ -1936,6 +1969,7 @@ export default function NutriLensApp() {
                   </div>
                   <div className="grid grid-cols-7 items-end gap-1.5 pt-1">
                     {last7Days.map((day) => {
+                      const isSelected = selectedWeekDayKey === day.key;
                       const heightPct =
                         day.calories > 0
                           ? Math.max(
@@ -1951,9 +1985,17 @@ export default function NutriLensApp() {
                             )
                           : 8;
                       return (
-                        <div
+                        <button
                           key={day.key}
-                          className="flex flex-col items-center gap-1"
+                          type="button"
+                          onClick={() =>
+                            setSelectedWeekDayKey(isSelected ? null : day.key)
+                          }
+                          className={`flex flex-col items-center gap-1 rounded-xl p-1 transition ${
+                            isSelected
+                              ? 'bg-green-500/15 ring-1 ring-green-400/60'
+                              : 'hover:bg-white/5'
+                          }`}
                           title={`${day.label}: ${day.calories} kcal`}
                         >
                           <div className="flex h-12 w-full items-end justify-center rounded-lg bg-slate-800/30 p-0.5">
@@ -1970,17 +2012,91 @@ export default function NutriLensApp() {
                           </div>
                           <span
                             className={`text-[10px] tabular-nums ${
-                              day.isToday
+                              isSelected || day.isToday
                                 ? 'font-bold text-green-400'
                                 : 'text-slate-400'
                             }`}
                           >
                             {day.label}
                           </span>
-                        </div>
+                        </button>
                       );
                     })}
                   </div>
+
+                  {selectedWeekDay && (
+                    <div className="nl-card-inner mt-3 space-y-2 rounded-2xl p-3 text-xs">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-display font-bold text-white">
+                          {selectedWeekDay.isToday
+                            ? 'Resumen de hoy'
+                            : `Resumen del ${selectedWeekDay.label}`}{' '}
+                          <span className="font-mono text-[10px] font-normal text-slate-400">
+                            ({selectedWeekDay.key})
+                          </span>
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setSelectedWeekDayKey(null)}
+                          className="text-[11px] font-semibold text-green-400 hover:underline"
+                        >
+                          Cerrar
+                        </button>
+                      </div>
+
+                      {selectedWeekDay.calories === 0 &&
+                      selectedWeekDay.waterMl === 0 &&
+                      selectedWeekDay.meals.length === 0 ? (
+                        <p className="text-[11px] text-slate-400">
+                          Sin registros guardados ese día.
+                        </p>
+                      ) : (
+                        <>
+                          <div className="flex flex-wrap gap-3 text-[11px] text-slate-300 tabular-nums">
+                            <span>
+                              🔥 <strong className="text-white">{selectedWeekDay.calories}</strong> kcal
+                            </span>
+                            <span>
+                              Prot: <strong className="text-sky-400">{selectedWeekDay.protein}g</strong>
+                            </span>
+                            {selectedWeekDay.carbs > 0 && (
+                              <span>
+                                Carbs: <strong className="text-amber-400">{selectedWeekDay.carbs}g</strong>
+                              </span>
+                            )}
+                            {selectedWeekDay.fat > 0 && (
+                              <span>
+                                Grasas: <strong className="text-violet-400">{selectedWeekDay.fat}g</strong>
+                              </span>
+                            )}
+                            {selectedWeekDay.waterMl > 0 && (
+                              <span>
+                                Agua: <strong className="text-sky-300">{(selectedWeekDay.waterMl / 1000).toFixed(2)} L</strong>
+                              </span>
+                            )}
+                          </div>
+
+                          {selectedWeekDay.meals.length > 0 && (
+                            <div className="space-y-1 border-t border-[#1F3A33]/60 pt-2">
+                              {selectedWeekDay.meals.map((m) => (
+                                <div
+                                  key={m.id}
+                                  className="flex items-center justify-between gap-2 text-[11px]"
+                                >
+                                  <span className="truncate text-slate-200">
+                                    {m.time} • {m.title}
+                                  </span>
+                                  <span className="shrink-0 font-mono text-slate-400 tabular-nums">
+                                    {m.calories} kcal
+                                  </span>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </>
+                      )}
+                    </div>
+                  )}
                 </div>
               </section>
             </div>
